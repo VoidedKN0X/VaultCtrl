@@ -1,4 +1,6 @@
 package com.vknxworks.vaultctrl.ui.components
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.vknxworks.vaultctrl.ui.theme.islandToggle
 import com.vknxworks.vaultctrl.ui.theme.islandTrack
 import com.vknxworks.vaultctrl.ui.theme.islandBar
@@ -491,8 +493,8 @@ fun CtrlBottomBar(
                 val bg by animateColorAsState(if (selected) PulseColors.TabFill else Color.Transparent, label = "tab-bg")
                 val fg by animateColorAsState(if (selected) PulseColors.TabInk else CtrlColors.Muted, label = "tab-fg")
                 Row(
-                    // The selected tab's label gives way (ends in "…") when large text or a narrow screen leaves too
-                    // little room, so every tab stays whole and tappable.
+                    // The selected tab's label gives way first (big fonts, display size, long translations): the
+                    // other tabs keep their 48 dp and are never squeezed out of the bar.
                     (if (selected) Modifier.weight(1f, fill = false) else Modifier)
                         .height(48.dp)
                         .clip(RoundedCornerShape(percent = 50))
@@ -512,9 +514,15 @@ fun CtrlBottomBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(if (selected) item.selectedIcon else item.icon, null, Modifier.size(20.dp), tint = fg)
-                    if (selected) {
+                    // The label only when it fits whole (a cut-off "Vi…" helps nobody); the tab keeps its name for
+                    // TalkBack either way.
+                    var labelFits by remember(item.label) { mutableStateOf(true) }
+                    if (selected && labelFits) {
                         Spacer(Modifier.width(8.dp))
-                        Text(item.label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            item.label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, softWrap = false,
+                            overflow = TextOverflow.Clip, onTextLayout = { if (it.hasVisualOverflow) labelFits = false },
+                        )
                     }
                 }
             }

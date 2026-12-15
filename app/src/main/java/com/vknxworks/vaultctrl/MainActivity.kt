@@ -29,10 +29,33 @@ import com.vknxworks.vaultctrl.ui.nav.OpenRequests
 import com.vknxworks.vaultctrl.ui.theme.VaultCtrlTheme
 import com.vknxworks.vaultctrl.ui.theme.pulseBackground
 
+private const val KEY_HANDLED_INTENTS = "handled_intents"
+
 class MainActivity : ComponentActivity() {
+
+    // Intents already taken, kept across process death: a task whose process Android ended in the background comes
+    // back with the intent that reopened it (a notification, a shortcut, a shared or opened file) as its own, and
+    // that one must be taken; one taken before the process ended must not be taken twice.
+    private var handledIntents: List<String> = emptyList()
+
+    private fun intentKey(i: Intent): String =
+        listOf(i.action, i.dataString, i.type, i.extras?.keySet()?.sorted()?.joinToString(",") { k -> "$k=${i.extras?.get(k)}" })
+            .joinToString("|")
+
+    private fun isNewIntent(i: Intent?): Boolean = i?.action != null && i.action != Intent.ACTION_MAIN && intentKey(i) !in handledIntents
+
+    private fun markHandled(i: Intent?) {
+        if (i != null) handledIntents = (handledIntents - intentKey(i) + intentKey(i)).takeLast(10)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArrayList(KEY_HANDLED_INTENTS, ArrayList(handledIntents))
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        markHandled(intent)
         take(intent)
     }
 
@@ -63,7 +86,11 @@ class MainActivity : ComponentActivity() {
         // A password manager's own screens are never offered to another autofill service (no "save to …" prompt for
         // the master password, an item's password or a TOTP secret).
         window.decorView.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-        if (savedInstanceState == null) take(intent)
+        handledIntents = savedInstanceState?.getStringArrayList(KEY_HANDLED_INTENTS).orEmpty()
+        if (savedInstanceState == null || isNewIntent(intent)) {
+            markHandled(intent)
+            take(intent)
+        }
         enableEdgeToEdge()
         val c = container
         // Hidden from screenshots until the saved settings say otherwise, and no frame drawn before they're in.
