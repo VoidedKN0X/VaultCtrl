@@ -15,7 +15,9 @@ object Argon2 {
 
     /** [memoryKiB] in KiB (1024-byte blocks), as Argon2 counts it. */
     fun argon2id(password: ByteArray, salt: ByteArray, iterations: Int, memoryKiB: Int, parallelism: Int, tagLength: Int, secret: ByteArray = ByteArray(0), ad: ByteArray = ByteArray(0)): ByteArray {
-        require(iterations >= 1 && parallelism >= 1 && memoryKiB >= 8 * parallelism && tagLength >= 4)
+        // The upper bounds keep the block and word counts below in Int range (memoryKiB * 128 words; security review:
+        // only the KDF check's 1 GiB maximum stood between a server's numbers and an overflow).
+        require(iterations >= 1 && parallelism in 1..0xFFFFFF && memoryKiB >= 8 * parallelism && memoryKiB < (1 shl 24) && tagLength >= 4)
         val h0 = Blake2b(64).apply {
             le32(parallelism); le32(tagLength); le32(memoryKiB); le32(iterations); le32(VERSION); le32(TYPE_ID)
             le32(password.size); update(password)

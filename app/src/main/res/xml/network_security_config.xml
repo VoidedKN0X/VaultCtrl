@@ -3,7 +3,8 @@
      too (a server reached through an SSH tunnel or adb reverse). VaultCtrl's own code refuses any other http://
      address before connecting. Certificates: the phone's own trust store, including CAs you installed yourself
      (Settings > Security > Encryption & credentials), so a self-hosted server with its own CA works, as with a CA
-     added to the Linux trust store. Self-signed certificates are never accepted. -->
+     added to the Linux trust store; Bitwarden's cloud only takes the built-in CAs (below). Self-signed
+     certificates are never accepted. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
@@ -11,6 +12,18 @@
             <certificates src="user" />
         </trust-anchors>
     </base-config>
+    <!-- Bitwarden's own cloud (US and EU) and Have I Been Pwned: only the phone's built-in CAs. A CA someone talked
+         you into installing (or a work profile's MDM pushed) can't read or change these connections; user CAs
+         stay trusted only for self-hosted servers, which need them (security review). -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">bitwarden.com</domain>
+        <domain includeSubdomains="true">bitwarden.eu</domain>
+        <domain includeSubdomains="true">bitwarden.net</domain>
+        <domain includeSubdomains="true">pwnedpasswords.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">127.0.0.1</domain>
         <domain includeSubdomains="false">localhost</domain>

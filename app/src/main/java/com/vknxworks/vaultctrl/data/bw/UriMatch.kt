@@ -42,6 +42,43 @@ object UriMatch {
         "duckdns.org", "no-ip.org", "ddns.net", "dyndns.org", "myfritz.net", "synology.me", "tailscale.net", "ts.net",
     )
 
+    /**
+     * Second-level labels that, under a two-letter country TLD, are (nearly always) a public registry: "com.co",
+     * "co.ke", "org.ng", "gob.mx"… (security review: without this, every site under a country suffix missing from
+     * [MULTI_SUFFIXES] shared one "base domain", so a login for bank.com.co was offered on evil.com.co). Erring this
+     * way only means two hosts under a rare private "co.xx"-style domain aren't treated as one site.
+     */
+    private val GENERIC_SLDS = setOf("com", "net", "org", "co", "ac", "gov", "govt", "edu", "or", "ne", "go", "gob", "mil", "nic", "ltd", "plc", "sch", "gv")
+
+    /**
+     * The apps whose reported website (AssistStructure's web domain) is believed: browsers. Any app can put any
+     * domain in its own screen's structure (ViewStructure.setWebDomain), so a web domain from another app is
+     * ignored and that app is treated as an app: only logins with its `androidapp://` package match, and you can
+     * still search for a login yourself in "Open VaultCtrl" (security review: autofill phishing). Package names
+     * only: a sideloaded app could take a browser's package name when that browser isn't installed.
+     */
+    val TRUSTED_BROWSERS = setOf(
+        "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary", "org.chromium.chrome",
+        "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.fennec_aurora", "org.mozilla.fennec_fdroid",
+        "org.mozilla.focus", "org.mozilla.klar", "org.mozilla.reference.browser", "us.spotco.fennec_dos", "org.ironfoxoss.ironfox",
+        "io.github.forkmaintainers.iceraven", "org.torproject.torbrowser", "org.torproject.torbrowser_alpha", "org.gnu.icecat",
+        "com.brave.browser", "com.brave.browser_beta", "com.brave.browser_nightly", "com.vivaldi.browser", "com.vivaldi.browser.snapshot",
+        "com.opera.browser", "com.opera.browser.beta", "com.opera.mini.native", "com.opera.gx", "com.microsoft.emmx", "com.microsoft.emmx.beta",
+        "com.duckduckgo.mobile.android", "com.sec.android.app.sbrowser", "com.sec.android.app.sbrowser.beta", "com.kiwibrowser.browser",
+        "app.vanadium.browser", "org.bromite.bromite", "org.cromite.cromite", "com.ecosia.android", "com.yandex.browser", "com.naver.whale",
+        "mark.via", "mark.via.gp", "com.mi.globalbrowser", "com.huawei.browser", "com.stoutner.privacybrowser.standard", "acr.browser.lightning",
+        "net.slions.fulguris.full.fdroid", "net.slions.fulguris.full.download", "com.cookiegames.smartcookie", "de.baumann.browser",
+        "com.qwant.liberty", "com.android.browser",
+    )
+
+    /**
+     * The fill target for a request from [packageName]: its website only when the app is a browser ([TRUSTED_BROWSERS]),
+     * otherwise the app itself, whatever domain it claims.
+     */
+    fun target(packageName: String, webDomain: String?, webScheme: String?): Target =
+        if (!webDomain.isNullOrBlank() && packageName in TRUSTED_BROWSERS) Target(null, webDomain, webScheme)
+        else Target(packageName, null, null)
+
     fun isIp(host: String): Boolean = host.contains(':') || host.split('.').let { p -> p.size == 4 && p.all { it.toIntOrNull() in 0..255 } }
 
     /** The registrable domain ("login.example.co.uk" → "example.co.uk"); an IP address stays as it is. */
@@ -55,6 +92,8 @@ object UriMatch {
                 return if (labels.size > n) labels.takeLast(n + 1).joinToString(".") else h
             }
         }
+        // A country registry's generic second level ("com.co", "co.ke"): one label more.
+        if (labels.size >= 3 && labels.last().length == 2 && labels[labels.size - 2] in GENERIC_SLDS) return labels.takeLast(3).joinToString(".")
         return if (labels.size <= 2) h else labels.takeLast(2).joinToString(".")
     }
 
@@ -87,9 +126,11 @@ object UriMatch {
         return when (type) {
             HOST -> host == page && parsed.port == -1
             STARTS_WITH -> {
-                val r = raw.lowercase()
-                val pageUrl = t.url
-                pageUrl.startsWith(r) || "$pageUrl/".startsWith(r)
+                // Autofill only knows the page's scheme and host, so "starts with" can only be checked up to the end
+                // of the host: a saved "https://bank.com" must not match "https://bank.com.evil.net" (security
+                // review: a plain prefix test did), and a saved path can't be confirmed, so it doesn't match.
+                val r = raw.lowercase().trimEnd('/')
+                r == t.url
             }
             EXACT -> {
                 val r = raw.lowercase().trimEnd('/')

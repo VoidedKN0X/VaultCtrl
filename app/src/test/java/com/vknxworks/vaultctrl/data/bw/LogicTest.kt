@@ -318,7 +318,11 @@ class LogicTest {
         assertTrue(UriMatch.matches(Uri("https://login.example.co.uk"), web, UriMatch.HOST))
         assertFalse(UriMatch.matches(Uri("https://www.example.co.uk", UriMatch.NEVER), web, null))
         assertTrue(UriMatch.matches(Uri("https://login.example.co.uk", UriMatch.EXACT), web, null))
-        assertTrue(UriMatch.matches(Uri("https://login.example", UriMatch.STARTS_WITH), web, null))
+        // "Starts with" stops at the end of the host: a prefix of the host name is not the same site.
+        assertTrue(UriMatch.matches(Uri("https://login.example.co.uk/", UriMatch.STARTS_WITH), web, null))
+        assertFalse(UriMatch.matches(Uri("https://login.example", UriMatch.STARTS_WITH), web, null))
+        assertFalse(UriMatch.matches(Uri("https://bank.com", UriMatch.STARTS_WITH), UriMatch.Target(null, "bank.com.evil.net"), null))
+        assertFalse(UriMatch.matches(Uri("https://bank.co", UriMatch.STARTS_WITH), UriMatch.Target(null, "bank.com"), null))
         assertTrue(UriMatch.matches(Uri("^https://login\\.example\\.co\\.uk$", UriMatch.REGEX), web, null))
         // GitHub Pages sites are separate owners.
         val gh = UriMatch.Target(null, "mallory.github.io")
@@ -329,11 +333,34 @@ class LogicTest {
         assertFalse(UriMatch.matches(Uri("https://example.app"), app, null))
         assertFalse(UriMatch.matches(Uri("androidapp://com.example.app"), web, null))
         assertFalse(UriMatch.matches(Uri("androidapp://com.example.app.evil"), app, null))
+        // Country registries missing from the built-in list: com.co, co.ke, org.ng… are suffixes, not one site.
+        assertEquals("bank.com.co", UriMatch.baseDomain("login.bank.com.co"))
+        assertFalse(UriMatch.matches(Uri("https://bank.com.co"), UriMatch.Target(null, "evil.com.co"), null))
+        assertFalse(UriMatch.matches(Uri("https://bank.co.ke"), UriMatch.Target(null, "evil.co.ke"), null))
+        assertTrue(UriMatch.matches(Uri("https://bank.co.ke"), UriMatch.Target(null, "www.bank.co.ke"), null))
+        // An ordinary domain with a ccTLD still matches its subdomains.
+        assertTrue(UriMatch.matches(Uri("https://web.de"), UriMatch.Target(null, "login.web.de"), null))
         val items = listOf(
             Item(id = "1", name = "B", kind = ItemType.LOGIN, login = LoginData(uris = listOf(Uri("example.co.uk")))),
             Item(id = "2", name = "A", kind = ItemType.LOGIN, login = LoginData(uris = listOf(Uri("https://login.example.co.uk")))),
             Item(id = "3", name = "C", kind = ItemType.LOGIN, login = LoginData(uris = listOf(Uri("https://login.example.co.uk"))), deleted = "x"),
         )
         assertEquals(listOf("2", "1"), UriMatch.logins(items, web, null).map { it.id })
+    }
+
+    @Test
+    fun onlyBrowsersMayClaimAWebsite() {
+        // Any app can put any web domain in its own screen; only a browser's is believed.
+        val bank = Item(id = "b", name = "Bank", kind = ItemType.LOGIN, login = LoginData(username = "me", password = "pw", uris = listOf(Uri("https://bank.example"))))
+        val fake = UriMatch.target("com.evil.flashlight", "bank.example", "https")
+        assertFalse(fake.isWeb)
+        assertEquals("com.evil.flashlight", fake.packageName)
+        assertTrue(UriMatch.logins(listOf(bank), fake, null).isEmpty())
+        val chrome = UriMatch.target("com.android.chrome", "bank.example", "https")
+        assertTrue(chrome.isWeb)
+        assertEquals(listOf("b"), UriMatch.logins(listOf(bank), chrome, null).map { it.id })
+        // An app without a web domain is matched by its package, browser or not.
+        assertEquals("org.mozilla.firefox", UriMatch.target("org.mozilla.firefox", null, null).packageName)
+        assertFalse(UriMatch.target("org.mozilla.firefox", " ", null).isWeb)
     }
 }

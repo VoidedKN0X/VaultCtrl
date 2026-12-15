@@ -33,7 +33,7 @@ VaultCtrl is not made by or affiliated with Bitwarden Inc. or the Vaultwarden pr
 - Optional website icons from your server's icon service
 - Folders: add, rename, delete
 
-**Autofill** (Android's autofill service, which you choose in Settings): logins are offered for their own website, or for an app through an `androidapp://` website; **Search VaultCtrl** unlocks if needed and fills any login you pick. Protected items ask for the master password first.
+**Autofill** (Android's autofill service, which you choose in Settings): logins are offered for their own website (as reported by a known browser, and only into fields of that website, not another site's frame), or for an app through an `androidapp://` website (matched by package name); **Search VaultCtrl** unlocks if needed and fills any login you pick. Protected items ask for the master password first.
 
 **Send**: new text or file Send with Bitwarden's options (deletion date, expiry, maximum views, password, hide the text, hide my e-mail, private notes, disable), edit, remove the password, delete, copy the link. Links work with the official apps and the web.
 
@@ -61,7 +61,7 @@ VaultCtrl is not made by or affiliated with Bitwarden Inc. or the Vaultwarden pr
 
 **Automatic updates:** on your phone, tap one of the buttons above (Obtainium, or the [CtrlF-Droid repo](https://voidedkn0x.github.io/CtrlF-Droid/) in F-Droid, Droid-ify or Neo Store).
 
-**A self-hosted server with a certificate from your own CA:** install the CA on the phone (Settings > Security > Encryption & credentials > Install a certificate > CA certificate); VaultCtrl uses the phone's trust store. Plain `http://` is only accepted for this phone itself (127.0.0.1).
+**A self-hosted server with a certificate from your own CA:** install the CA on the phone (Settings > Security > Encryption & credentials > Install a certificate > CA certificate); VaultCtrl uses the phone's trust store (for a self-hosted server only: Bitwarden's own cloud and Have I Been Pwned are only accepted with the phone's built-in CAs, so an installed CA can't intercept them). Plain `http://` is only accepted for this phone itself (127.0.0.1).
 
 ## Getting started
 

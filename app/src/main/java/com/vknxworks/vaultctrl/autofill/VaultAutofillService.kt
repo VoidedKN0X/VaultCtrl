@@ -27,8 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * VaultCtrl as Android's autofill service (instead of VaultCtrl for Linux's quick search window, which Phosh needed
  * because it has no autofill). When an app or a website shows login fields:
  *
- * - while the vault is unlocked, the logins whose website matches (an app only by `androidapp://<package>`, see
- *   [UriMatch]) are offered directly, at most five; items with master password re-prompt never are;
+ * - while the vault is unlocked, the logins whose website matches (an app only by `androidapp://<package>`; a
+ *   website only when a browser reports it, see [UriMatch.target]) are offered directly, at most five; items with master password re-prompt never are;
  * - always (and as the only choice while locked) "Open VaultCtrl" opens VaultCtrl's own unlock and search screen,
  *   which fills the login you pick.
  *
@@ -43,7 +43,8 @@ class VaultAutofillService : AutofillService() {
             return callback.onSuccess(null)
         }
         if (parsed.isEmpty || parsed.packageName == packageName || parsed.packageName.isEmpty()) return callback.onSuccess(null)
-        val target = UriMatch.Target(parsed.packageName.takeIf { parsed.webDomain == null }, parsed.webDomain, parsed.webScheme)
+        // The website counts only when a browser reports it (security review): any app can claim any domain.
+        val target = UriMatch.target(parsed.packageName, parsed.webDomain, parsed.webScheme)
         val vm = applicationContext.container.vault
         val response = FillResponse.Builder()
         var any = false

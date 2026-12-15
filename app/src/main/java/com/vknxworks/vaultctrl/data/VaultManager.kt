@@ -247,6 +247,9 @@ class VaultManager(
 
     suspend fun unlockBiometric(cipher: Cipher): Boolean = withContext(Dispatchers.Default) {
         val s = session ?: return@withContext false
+        // The restart / 72-hour rule is enforced here too, not only by the lock screen offering the prompt
+        // (security review: defence in depth for any other caller).
+        if (!fingerprintAllowed()) return@withContext false
         val b = UnlockKeys.biometricOpen(cipher, store.unlockState().bioWrapped) ?: return@withContext false
         try {
             s.unlockWithKey(SymKey.fromBytes(b))

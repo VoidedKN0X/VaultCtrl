@@ -20,9 +20,24 @@ class AutofillParser(structure: AssistStructure) {
     val packageName: String = structure.activityComponent?.packageName ?: ""
     /** Every text field in order, for "the field before the password". */
     private val textFields = mutableListOf<Pair<AutofillId, Boolean>>()
+    /** The web domain (and scheme) each field sits in: its own or its nearest ancestor's (a frame's document). */
+    private val fieldDomain = HashMap<AutofillId, Pair<String?, String?>>()
 
     init {
-        for (i in 0 until structure.windowNodeCount) walk(structure.getWindowNodeAt(i).rootViewNode)
+        for (i in 0 until structure.windowNodeCount) walk(structure.getWindowNodeAt(i).rootViewNode, null, null)
+        // Security review: one page can hold frames from other sites (an ad or a widget in an iframe). The website
+        // is the one the login fields themselves are in (the first password field's, else the first username
+        // field's), and only fields in that same document are filled, so another site's frame never gets this
+        // site's login (before, the first web domain anywhere in the structure was taken for every field).
+        val anchor = passwordIds.firstOrNull() ?: usernameIds.firstOrNull()
+        if (anchor != null) {
+            val (domain, scheme) = fieldDomain[anchor] ?: (null to null)
+            webDomain = domain
+            webScheme = scheme
+            usernameIds.retainAll { fieldDomain[it]?.first == domain }
+            passwordIds.retainAll { fieldDomain[it]?.first == domain }
+            textFields.retainAll { fieldDomain[it.first]?.first == domain }
+        }
         if (usernameIds.isEmpty() && passwordIds.isNotEmpty()) {
             val firstPw = textFields.indexOfFirst { it.second }
             if (firstPw > 0) usernameIds += textFields[firstPw - 1].first
@@ -32,11 +47,10 @@ class AutofillParser(structure: AssistStructure) {
     val isEmpty get() = usernameIds.isEmpty() && passwordIds.isEmpty()
     val allIds get() = (usernameIds + passwordIds).distinct()
 
-    private fun walk(node: AssistStructure.ViewNode) {
-        if (webDomain == null && !node.webDomain.isNullOrBlank()) {
-            webDomain = node.webDomain
-            webScheme = node.webScheme
-        }
+    private fun walk(node: AssistStructure.ViewNode, parentDomain: String?, parentScheme: String?) {
+        val own = !node.webDomain.isNullOrBlank()
+        val domain = if (own) node.webDomain else parentDomain
+        val scheme = if (own) node.webScheme else parentScheme
         val id = node.autofillId
         if (id != null && node.autofillType == View.AUTOFILL_TYPE_TEXT && node.visibility == View.VISIBLE) {
             val kind = classify(node)
@@ -46,8 +60,9 @@ class AutofillParser(structure: AssistStructure) {
                 Kind.OTHER -> {}
             }
             if (kind != Kind.OTHER || isPlainText(node)) textFields += id to (kind == Kind.PASSWORD)
+            fieldDomain[id] = domain to scheme
         }
-        for (i in 0 until node.childCount) walk(node.getChildAt(i))
+        for (i in 0 until node.childCount) walk(node.getChildAt(i), domain, scheme)
     }
 
     private enum class Kind { USERNAME, PASSWORD, OTHER }
