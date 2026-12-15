@@ -538,4 +538,5 @@
     <string name="open_and_log_in_first">Open VaultCtrl and log in first.</string>
     <string name="shortcut_search">Search the vault</string>
     <string name="shortcut_lock">Lock vault</string>
+    <string name="just_now">just now</string>
 </resources>

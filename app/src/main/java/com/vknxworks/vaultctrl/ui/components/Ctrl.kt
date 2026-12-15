@@ -472,7 +472,9 @@ fun CtrlBottomBar(
     val haptics = LocalHapticFeedback.current
     val shape = CtrlShapes.Card
     // Pulse: a floating pill only as wide as its tabs, centred, translucent, with a soft shadow.
-    Box(modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+    // The 20 dp gutters come from where the bar is placed (AppRoot), not again here: at large text they're room for
+    // the selected tab's label.
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
             Modifier
                 .shadow(24.dp, RoundedCornerShape(percent = 50), ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
@@ -489,7 +491,9 @@ fun CtrlBottomBar(
                 val bg by animateColorAsState(if (selected) PulseColors.TabFill else Color.Transparent, label = "tab-bg")
                 val fg by animateColorAsState(if (selected) PulseColors.TabInk else CtrlColors.Muted, label = "tab-fg")
                 Row(
-                    Modifier
+                    // The selected tab's label gives way (ends in "…") when large text or a narrow screen leaves too
+                    // little room, so every tab stays whole and tappable.
+                    (if (selected) Modifier.weight(1f, fill = false) else Modifier)
                         .height(48.dp)
                         .clip(RoundedCornerShape(percent = 50))
                         .background(bg)
@@ -510,7 +514,7 @@ fun CtrlBottomBar(
                     Icon(if (selected) item.selectedIcon else item.icon, null, Modifier.size(20.dp), tint = fg)
                     if (selected) {
                         Spacer(Modifier.width(8.dp))
-                        Text(item.label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+                        Text(item.label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

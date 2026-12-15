@@ -509,4 +509,5 @@
     <string name="open_and_log_in_first">Ouvrez d\'abord VaultCtrl et connectez-vous.</string>
     <string name="shortcut_search">Rechercher dans le coffre</string>
     <string name="shortcut_lock">Verrouiller le coffre</string>
+    <string name="just_now">à l\'instant</string>
 </resources>

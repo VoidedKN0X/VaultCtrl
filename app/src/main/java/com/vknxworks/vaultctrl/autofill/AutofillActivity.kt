@@ -72,6 +72,9 @@ import com.vknxworks.vaultctrl.ui.vault.displayName
 class AutofillActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A password manager's own screens are never offered to another autofill service (no "save to …" prompt for
+        // the master password, an item's password or a TOTP secret).
+        window.decorView.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setRecentsScreenshotEnabled(false)

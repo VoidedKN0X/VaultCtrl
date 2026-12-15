@@ -96,8 +96,13 @@ fun errorText(context: Context, e: Throwable): String = when (e) {
 }
 
 /** "3 minutes ago", "yesterday"… in the phone's language. */
-fun whenText(unixSeconds: Long): String =
-    DateUtils.getRelativeTimeSpanString(unixSeconds * 1000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+@Composable
+fun whenText(unixSeconds: Long): String {
+    val now = System.currentTimeMillis()
+    // Under a minute: "just now", not Android's "0 minutes ago".
+    if (now - unixSeconds * 1000 in 0 until DateUtils.MINUTE_IN_MILLIS) return stringResource(R.string.just_now)
+    return DateUtils.getRelativeTimeSpanString(unixSeconds * 1000, now, DateUtils.MINUTE_IN_MILLIS).toString()
+}
 
 /** A server date ("2026-12-14T10:00:00.000Z") as a short local date and time. */
 fun dateText(context: Context, iso: String?): String {
@@ -190,7 +195,9 @@ fun TotpRing(secondsLeft: Long, period: Long = 30, modifier: Modifier = Modifier
             drawArc(track, 0f, 360f, false, Offset(stroke / 2, stroke / 2), Size(d, d), style = Stroke(stroke))
             drawArc(fill, -90f, 360f * secondsLeft / period.coerceAtLeast(1), false, Offset(stroke / 2, stroke / 2), Size(d, d), style = Stroke(stroke))
         }
-        Text(secondsLeft.toString(), style = MaterialTheme.typography.labelSmall, color = CtrlColors.Muted)
+        // Sized to the ring, not to the font scale, so large text doesn't spill the seconds over it.
+        val ringText = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.toSp() }
+        Text(secondsLeft.toString(), style = MaterialTheme.typography.labelSmall.copy(fontSize = ringText, lineHeight = ringText), color = CtrlColors.Muted)
     }
 }
 

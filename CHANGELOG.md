@@ -4,6 +4,17 @@ What changed in each VaultCtrl release. Every release on the [Releases page](htt
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.1.1 (2026-12-15)
+
+### Changed
+- The **bottom bar** sits lower, closer to the bottom edge, like the other Ctrl apps.
+
+### Fixed
+- **Another password manager's autofill** (Bitwarden, a browser's) no longer offers to save VaultCtrl's master password or the passwords and codes in your items: VaultCtrl's screens are closed to other autofill services.
+- **"Synced 0 minutes ago"** right after a sync now reads "Synced just now".
+- **Large text:** the seconds in a code's countdown ring stay inside the ring, and the bottom bar's tabs always fit (the selected tab's name shortens if it must).
+- **Back** tapped twice quickly could close the main screen too and leave an empty screen.
+
 ## v0.1.0 (2026-12-15)
 
 The first Android version of VaultCtrl, the Ctrl series' Bitwarden and Vaultwarden password manager (until now only on Linux phones).

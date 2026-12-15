@@ -60,6 +60,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A password manager's own screens are never offered to another autofill service (no "save to …" prompt for
+        // the master password, an item's password or a TOTP secret).
+        window.decorView.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         if (savedInstanceState == null) take(intent)
         enableEdgeToEdge()
         val c = container

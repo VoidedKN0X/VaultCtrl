@@ -505,4 +505,5 @@
     <string name="open_and_log_in_first">Open eerst VaultCtrl en log in.</string>
     <string name="shortcut_search">Doorzoek de kluis</string>
     <string name="shortcut_lock">Kluis vergrendelen</string>
+    <string name="just_now">zojuist</string>
 </resources>

@@ -509,4 +509,5 @@
     <string name="open_and_log_in_first">Öffne zuerst VaultCtrl und melde dich an.</string>
     <string name="shortcut_search">Tresor durchsuchen</string>
     <string name="shortcut_lock">Tresor sperren</string>
+    <string name="just_now">gerade eben</string>
 </resources>
