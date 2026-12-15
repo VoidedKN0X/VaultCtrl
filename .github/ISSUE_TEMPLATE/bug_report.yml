@@ -1,0 +1,62 @@
+name: Bug report
+description: Something in VaultCtrl doesn't work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem.
+
+        **Before you post:** this issue is public. Please remove personal details from your text and screenshots: your e-mail address, server address, item names and anything from your vault. Never post a password, master password, API key or export; describe the item instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can I make it happen too?
+      placeholder: |
+        1. Open a login with an authenticator key
+        2. Tap ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: What should have happened instead?
+  - type: input
+    id: app-version
+    attributes:
+      label: VaultCtrl version
+      description: Tap your profile picture; the version is at the bottom of the You page.
+      placeholder: "Profile picture > bottom of the You page, e.g. 0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version and phone
+      placeholder: "Android 15, Pixel 8"
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Installed from
+      options:
+        - GitHub Releases
+        - Obtainium
+        - CtrlF-Droid
+        - Built it myself
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or logs
+      description: Drag images in here. Remember to hide personal details first.

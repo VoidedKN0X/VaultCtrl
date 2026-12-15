@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press VaultCtrl in the launcher, like VaultCtrl for Linux's launcher actions. Each one unlocks first. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="com.vknxworks.vaultctrl.SEARCH"
+            android:targetClass="com.vknxworks.vaultctrl.MainActivity"
+            android:targetPackage="com.vknxworks.vaultctrl" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_login"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/new_login">
+        <intent
+            android:action="com.vknxworks.vaultctrl.NEW_LOGIN"
+            android:targetClass="com.vknxworks.vaultctrl.MainActivity"
+            android:targetPackage="com.vknxworks.vaultctrl" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="generator"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_generator"
+        android:shortcutShortLabel="@string/tab_generator">
+        <intent
+            android:action="com.vknxworks.vaultctrl.GENERATOR"
+            android:targetClass="com.vknxworks.vaultctrl.MainActivity"
+            android:targetPackage="com.vknxworks.vaultctrl" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="lock"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_lock"
+        android:shortcutShortLabel="@string/shortcut_lock">
+        <intent
+            android:action="com.vknxworks.vaultctrl.LOCK"
+            android:targetClass="com.vknxworks.vaultctrl.MainActivity"
+            android:targetPackage="com.vknxworks.vaultctrl" />
+    </shortcut>
+</shortcuts>

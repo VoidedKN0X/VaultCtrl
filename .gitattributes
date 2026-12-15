@@ -1,0 +1,4 @@
+# Text files are stored with LF line endings in the repository, whatever the OS of the checkout.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf

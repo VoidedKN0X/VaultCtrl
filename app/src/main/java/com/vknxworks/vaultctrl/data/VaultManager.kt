@@ -1,0 +1,477 @@
+package com.vknxworks.vaultctrl.data
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import com.vknxworks.vaultctrl.data.bw.Account
+import com.vknxworks.vaultctrl.data.bw.ApiException
+import com.vknxworks.vaultctrl.data.bw.CryptoException
+import com.vknxworks.vaultctrl.data.bw.OfflineException
+import com.vknxworks.vaultctrl.data.bw.Session
+import com.vknxworks.vaultctrl.data.bw.SymKey
+import com.vknxworks.vaultctrl.data.bw.Vault
+import com.vknxworks.vaultctrl.data.bw.WrongSecretException
+import com.vknxworks.vaultctrl.data.bw.dec
+import com.vknxworks.vaultctrl.data.bw.enc
+import com.vknxworks.vaultctrl.data.bw.pinProtect
+import com.vknxworks.vaultctrl.data.bw.pinUnlock
+import com.vknxworks.vaultctrl.data.crypto.UnlockKeys
+import com.vknxworks.vaultctrl.data.settings.AppSettings
+import com.vknxworks.vaultctrl.data.settings.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.crypto.Cipher
+
+/**
+ * The signed-in account and its lock, for the whole app (screens, the autofill service): logging in and out, locking
+ * and unlocking (master password, Bitwarden's PIN unlock, fingerprint), the vault timeout, syncing, and the decrypted
+ * vault while unlocked. VaultCtrl for Linux's ui/lock.rs and ui/window.rs without the GTK.
+ *
+ * Locking overwrites the keys, drops the decrypted vault, clears a copied secret and closes every screen.
+ */
+class VaultManager(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val settingsRepo: SettingsRepository,
+    val store: VaultStore,
+    val clipboard: Clipboard,
+) {
+    enum class State { LOADING, LOGGED_OUT, LOCKED, UNLOCKED, UNREADABLE }
+
+    private val _state = MutableStateFlow(State.LOADING)
+    val state: StateFlow<State> = _state
+
+    private val _vault = MutableStateFlow<Vault?>(null)
+    /** Everything decrypted, while unlocked. */
+    val vault: StateFlow<Vault?> = _vault
+
+    private val _syncing = MutableStateFlow(false)
+    val syncing: StateFlow<Boolean> = _syncing
+
+    /** Short messages for the screen (sync failed, offline copy…). */
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages
+
+    /** Goes up on every lock, so screens can close and the lock screen can offer the fingerprint again. */
+    private val _lockCount = MutableStateFlow(0)
+    val lockCount: StateFlow<Int> = _lockCount
+
+    @Volatile var session: Session? = null
+        private set
+
+    /** What the generator made, newest first, until the vault locks. */
+    val generatorHistory = MutableStateFlow<List<String>>(emptyList())
+
+    fun generated(value: String) {
+        if (value.isNotEmpty()) generatorHistory.value = (listOf(value) + generatorHistory.value.filter { it != value }).take(50)
+    }
+
+    private val settings: AppSettings get() = settingsRepo.settings.value
+
+    fun account(): Account? = session?.account()
+
+    fun bootCount(): Int = runCatching { android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT) }.getOrDefault(-1)
+
+    /** One identifier per installation (Bitwarden's appId), not secret. */
+    val deviceId: String by lazy {
+        val p = context.getSharedPreferences("device", Context.MODE_PRIVATE)
+        p.getString("id", null)?.takeIf { runCatching { UUID.fromString(it) }.isSuccess } ?: UUID.randomUUID().toString().also { p.edit().putString("id", it).commit() }
+    }
+
+    val deviceName: String by lazy {
+        val n = runCatching { android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME) }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: listOf(Build.MANUFACTURER.replaceFirstChar { it.uppercase() }, Build.MODEL).distinct().joinToString(" ").trim()
+        "VaultCtrl on $n".take(60)
+    }
+
+    /** The first screen: the vault (unlocked by the never-lock key), the lock screen, or the login. */
+    fun load() {
+        scope.launch(Dispatchers.IO) {
+            if (!store.hasAccount()) {
+                _state.value = State.LOGGED_OUT
+                return@launch
+            }
+            val account = store.loadAccount()
+            if (account == null) {
+                _state.value = State.UNREADABLE
+                return@launch
+            }
+            val s = Session.resume(account, store.loadTokens(), store.loadCache(), store, deviceName)
+            session = s
+            settingsRepo.loaded.let { while (!it.value) kotlinx.coroutines.delay(20) }
+            if (tryNeverLock(s)) unlocked(withSecret = false) else _state.value = State.LOCKED
+        }
+    }
+
+    /** The account files couldn't be opened: set them aside and start again with a login. */
+    fun startOver() {
+        scope.launch(Dispatchers.IO) {
+            store.setAsideUnreadable()
+            _state.value = State.LOGGED_OUT
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------- unlocking
+
+    /** "Never" as timeout: the user key comes back from the Keystore at start. */
+    private fun tryNeverLock(s: Session): Boolean {
+        if (settings.vaultTimeout != -2L) return false
+        val w = store.unlockState().autoWrapped.takeIf { it.isNotEmpty() } ?: return false
+        val b = UnlockKeys.neverLockOpen(w) ?: return false
+        return try {
+            s.unlockWithKey(SymKey.fromBytes(b))
+            true
+        } catch (e: Exception) {
+            false
+        } finally {
+            b.fill(0)
+        }
+    }
+
+    /** After any unlock: keep the helper copies of the key up to date, then show the vault. */
+    private suspend fun unlocked(withSecret: Boolean) {
+        val s = session ?: return
+        val user = s.userKey() ?: return
+        try {
+            if (withSecret) store.markSecretUsed(bootCount())
+            val u = store.unlockState()
+            if (settings.vaultTimeout == -2L) {
+                if (u.autoWrapped.isEmpty()) {
+                    val b = user.toBytes()
+                    UnlockKeys.neverLockWrap(b)?.let { w -> store.updateUnlock { it.copy(autoWrapped = w) } }
+                    b.fill(0)
+                }
+            } else if (u.autoWrapped.isNotEmpty()) {
+                UnlockKeys.delete(UnlockKeys.NEVER_LOCK)
+                store.updateUnlock { it.copy(autoWrapped = "") }
+            }
+            // A PIN that only lives in memory comes back once the master password was used (Bitwarden keeps the PIN
+            // itself encrypted with the user key for this).
+            if (u.pinSet && store.pinProtected() == null && u.pinEncrypted.isNotEmpty()) {
+                runCatching { dec(u.pinEncrypted, user) }.getOrNull()?.let { pin ->
+                    runCatching { pinProtect(pin, s.account(), user) }.getOrNull()?.let(store::setPinMemory)
+                }
+            }
+        } finally {
+            user.wipe()
+        }
+        awayAt = 0L
+        refreshVault()
+        _state.value = State.UNLOCKED
+        if (settings.syncOnUnlock) sync(quiet = true)
+    }
+
+    /** Just logged in with the master password: open the vault and sync it. */
+    suspend fun loggedIn(s: Session) {
+        session = s
+        settingsRepo.update { it.copy(lastEmail = s.account().email, lastRegion = s.account().region, lastServer = s.account().base) }
+        unlocked(withSecret = true)
+        if (!settings.syncOnUnlock) sync(quiet = true)
+    }
+
+    /** Unlock with the master password (slow KDF, off the main thread). Returns an error, or null. */
+    suspend fun unlockPassword(password: String): UnlockError? = withContext(Dispatchers.Default) {
+        val s = session ?: return@withContext UnlockError.NO_ACCOUNT
+        try {
+            s.unlockWithPassword(password)
+            unlocked(withSecret = true)
+            null
+        } catch (e: WrongSecretException) {
+            UnlockError.WRONG
+        } catch (e: CryptoException) {
+            if (e.kind == CryptoException.Kind.UNSUPPORTED) UnlockError.UNSUPPORTED else UnlockError.WRONG
+        }
+    }
+
+    enum class UnlockError { WRONG, NO_ACCOUNT, UNSUPPORTED, PIN_LIMIT, PIN_UNAVAILABLE, BUSY }
+
+    sealed class PinResult {
+        data object Ok : PinResult()
+        data class Wrong(val left: Int) : PinResult()
+        data class Refused(val why: UnlockError) : PinResult()
+    }
+
+    /** A PIN is being checked: only one at a time. */
+    private val pinChecking = AtomicBoolean(false)
+
+    /**
+     * Unlock with the PIN. One PIN at a time, and none past the limit: a PIN sent while another is being checked is
+     * dropped. Every try is counted before it's checked, so ending the app mid-check doesn't give a free try. After
+     * 5 wrong PINs the master password is needed.
+     */
+    suspend fun unlockPin(pin: String): PinResult {
+        if (!pinChecking.compareAndSet(false, true)) return PinResult.Refused(UnlockError.BUSY)
+        try {
+            return withContext(Dispatchers.Default) {
+                if (store.unlockState().pinFailures >= VaultStore.MAX_PIN_FAILURES) return@withContext PinResult.Refused(UnlockError.PIN_LIMIT)
+                val s = session ?: return@withContext PinResult.Refused(UnlockError.NO_ACCOUNT)
+                val wrapped = store.pinProtected() ?: return@withContext PinResult.Refused(UnlockError.PIN_UNAVAILABLE)
+                val counted = store.updateUnlock { it.copy(pinFailures = it.pinFailures + 1) }
+                try {
+                    s.unlockWithKey(pinUnlock(pin, s.account(), wrapped))
+                    unlocked(withSecret = true)
+                    PinResult.Ok
+                } catch (e: Exception) {
+                    PinResult.Wrong((VaultStore.MAX_PIN_FAILURES - counted.pinFailures).coerceAtLeast(0))
+                }
+            }
+        } finally {
+            pinChecking.set(false)
+        }
+    }
+
+    /** The fingerprint may be offered now (set up, not after a restart or 72 hours without the master password or PIN). */
+    fun fingerprintAllowed(): Boolean = store.fingerprintAllowed(bootCount())
+
+    fun fingerprintSet(): Boolean = store.unlockState().bioWrapped.isNotEmpty()
+
+    /** A cipher for the unlock prompt; an added fingerprint turns fingerprint unlock off. */
+    fun biometricUnlockCipher(): UnlockKeys.Unwrap {
+        val w = store.unlockState().bioWrapped
+        val r = UnlockKeys.biometricUnlockCipher(w)
+        if (r is UnlockKeys.Unwrap.Invalidated) disableFingerprint()
+        return r
+    }
+
+    suspend fun unlockBiometric(cipher: Cipher): Boolean = withContext(Dispatchers.Default) {
+        val s = session ?: return@withContext false
+        val b = UnlockKeys.biometricOpen(cipher, store.unlockState().bioWrapped) ?: return@withContext false
+        try {
+            s.unlockWithKey(SymKey.fromBytes(b))
+            unlocked(withSecret = false)
+            true
+        } catch (e: Exception) {
+            false
+        } finally {
+            b.fill(0)
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------- PIN and fingerprint settings
+
+    /** Turns PIN unlock on. [persistent]: the PIN also works after VaultCtrl restarts. */
+    suspend fun enablePin(pin: String, persistent: Boolean): Boolean = withContext(Dispatchers.Default) {
+        val s = session ?: return@withContext false
+        val user = s.userKey() ?: return@withContext false
+        try {
+            val wrapped = pinProtect(pin, s.account(), user)
+            store.setPinProtected(wrapped, persistent, pin.length, enc(pin, user))
+            true
+        } catch (e: Exception) {
+            false
+        } finally {
+            user.wipe()
+        }
+    }
+
+    fun disablePin() = store.setPinProtected(null, false, 0, "")
+
+    /** Finishes turning fingerprint unlock on with the cipher the enrolment prompt unlocked. */
+    fun enableFingerprint(cipher: Cipher): Boolean {
+        val user = session?.userKey() ?: return false
+        val b = user.toBytes()
+        try {
+            val w = UnlockKeys.biometricWrap(cipher, b) ?: return false
+            store.updateUnlock { it.copy(bioWrapped = w) }
+            store.markSecretUsed(bootCount())
+            return true
+        } finally {
+            b.fill(0)
+            user.wipe()
+        }
+    }
+
+    fun disableFingerprint() {
+        UnlockKeys.delete(UnlockKeys.BIOMETRIC)
+        store.updateUnlock { it.copy(bioWrapped = "") }
+    }
+
+    /** The vault timeout changed: make (or remove) the never-lock copy of the key now. */
+    fun timeoutChanged(secs: Long) {
+        scope.launch(Dispatchers.Default) {
+            if (secs == -2L) {
+                val user = session?.userKey() ?: return@launch
+                val b = user.toBytes()
+                UnlockKeys.neverLockWrap(b)?.let { w -> store.updateUnlock { it.copy(autoWrapped = w) } }
+                b.fill(0)
+                user.wipe()
+            } else {
+                UnlockKeys.delete(UnlockKeys.NEVER_LOCK)
+                store.updateUnlock { it.copy(autoWrapped = "") }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------- locking
+
+    fun lock() {
+        val s = session ?: return
+        if (_state.value != State.UNLOCKED) return
+        s.lock()
+        _vault.value = null
+        generatorHistory.value = emptyList()
+        clipboard.clearIfOurs()
+        cancelTimer()
+        _state.value = State.LOCKED
+        _lockCount.value++
+    }
+
+    /** Forgets this account and its offline copy on this phone (the vault stays on the server). */
+    fun logout() {
+        val s = session
+        s?.logout()
+        session = null
+        _vault.value = null
+        generatorHistory.value = emptyList()
+        clipboard.clearIfOurs()
+        cancelTimer()
+        disarmDuo()
+        scope.launch(Dispatchers.IO) {
+            store.forgetAll()
+            UnlockKeys.delete(UnlockKeys.BIOMETRIC)
+            UnlockKeys.delete(UnlockKeys.NEVER_LOCK)
+        }
+        _state.value = State.LOGGED_OUT
+        _lockCount.value++
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private var awayAt = 0L
+    private var expectReturnAt = 0L
+    private var awayLimitMs = 0L
+    private val timeout = Runnable { timeoutNow() }
+
+    private fun cancelTimer() = main.removeCallbacks(timeout)
+
+    /** VaultCtrl itself opens something else (file picker, browser for Duo): that trip doesn't count as leaving, unless it takes more than 5 minutes. */
+    fun expectReturn() {
+        expectReturnAt = SystemClock.elapsedRealtime()
+    }
+
+    /** VaultCtrl left the screen: start the vault timeout. */
+    fun onBackground() {
+        if (_state.value != State.UNLOCKED || awayAt > 0) return
+        awayAt = SystemClock.elapsedRealtime()
+        val secs = settings.vaultTimeout
+        if (secs < 0) return
+        val exempt = expectReturnAt > 0 && awayAt - expectReturnAt < 5_000
+        expectReturnAt = 0
+        val limit = if (exempt) maxOf(secs, 300L) else secs
+        awayLimitMs = limit * 1000
+        if (limit == 0L) timeoutNow() else main.postDelayed(timeout, awayLimitMs)
+    }
+
+    /** VaultCtrl came back: stop the timeout (or lock now when it ran out while the phone slept). */
+    fun onForeground() {
+        cancelTimer()
+        val since = awayAt
+        awayAt = 0
+        if (_state.value != State.UNLOCKED || since <= 0) return
+        if (settings.vaultTimeout < 0) return
+        // The handler doesn't run while the phone sleeps: check the time away (which counts sleep) now.
+        if (SystemClock.elapsedRealtime() - since >= awayLimitMs) timeoutNow()
+    }
+
+    /** The vault timeout ran out: lock, or log out if that's the chosen action. */
+    private fun timeoutNow() {
+        if (_state.value != State.UNLOCKED) return
+        if (settings.timeoutAction == "logout") logout() else lock()
+    }
+
+    /** The phone's screen turned off: lock (or log out, with "log out" right away), when chosen. */
+    fun onScreenOff() {
+        if (!settings.lockWithPhone || _state.value != State.UNLOCKED) return
+        if (settings.timeoutAction == "logout" && settings.vaultTimeout == 0L) logout() else lock()
+    }
+
+    // ---------------------------------------------------------------------------------------- sync and changes
+
+    suspend fun refreshVault() {
+        val s = session ?: return
+        val v = withContext(Dispatchers.Default) { runCatching { s.vault() }.getOrNull() }
+        if (s.unlocked) _vault.value = v
+    }
+
+    /** Syncs now; offline the vault stays as it was (the offline copy). */
+    fun sync(quiet: Boolean = false) {
+        val s = session ?: return
+        if (_syncing.value) return
+        _syncing.value = true
+        scope.launch(Dispatchers.IO) {
+            try {
+                s.sync()
+                refreshVault()
+                if (!quiet) _messages.tryEmit(MSG_SYNCED)
+            } catch (e: OfflineException) {
+                _messages.tryEmit(MSG_OFFLINE)
+            } catch (e: ApiException) {
+                _messages.tryEmit(e.message ?: MSG_OFFLINE)
+                if (e.status == 401) sessionEnded()
+            } catch (e: Exception) {
+                _messages.tryEmit(e.message ?: MSG_OFFLINE)
+            } finally {
+                _syncing.value = false
+            }
+        }
+    }
+
+    /** The server ended the session (the refresh token is no longer valid): log in again. */
+    private fun sessionEnded() {
+        _messages.tryEmit(MSG_SESSION_ENDED)
+    }
+
+    /** A change to the vault (save, delete, Send…), on an IO thread, then the decrypted vault again. */
+    suspend fun <T> change(block: (Session) -> T): T {
+        val s = session ?: throw IllegalStateException("locked")
+        val r = withContext(Dispatchers.IO) { block(s) }
+        refreshVault()
+        return r
+    }
+
+    // ---------------------------------------------------------------------------------------- Duo
+
+    /** Waiting for Duo's answer from the browser: (code, state). Only then are bitwarden:// links accepted at all. */
+    private var duoHandler: ((String, String) -> Unit)? = null
+
+    /** The manifest's bitwarden:// link handler (an activity alias, off unless a Duo login is waiting). */
+    private val duoAlias get() = ComponentName(context.packageName, "com.vknxworks.vaultctrl.DuoCallback")
+
+    /** A Duo login is waiting: accept bitwarden:// links until it's done (the link handler is switched on only now). */
+    fun armDuo(handler: (String, String) -> Unit) {
+        duoHandler = handler
+        runCatching { context.packageManager.setComponentEnabledSetting(duoAlias, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP) }
+    }
+
+    fun disarmDuo() {
+        duoHandler = null
+        runCatching { context.packageManager.setComponentEnabledSetting(duoAlias, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP) }
+    }
+
+    /** bitwarden://duo-callback?code=…&state=… from the browser. Ignored unless a Duo login is waiting. */
+    fun duoCallback(uri: android.net.Uri): Boolean {
+        val h = duoHandler ?: return false
+        if (uri.scheme != "bitwarden" || uri.host != "duo-callback") return false
+        val code = uri.getQueryParameter("code")?.takeIf { it.isNotEmpty() && it.length < 4096 } ?: return false
+        val state = uri.getQueryParameter("state") ?: ""
+        h(code, state)
+        return true
+    }
+
+    companion object {
+        const val MSG_SYNCED = "synced"
+        const val MSG_OFFLINE = "offline"
+        const val MSG_SESSION_ENDED = "session-ended"
+    }
+}

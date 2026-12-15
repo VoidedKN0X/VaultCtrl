@@ -1,0 +1,48 @@
+package com.vknxworks.vaultctrl.ui.nav
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.navigation.NavHostController
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.Serializable
+
+// Tabs
+@Serializable data object VaultRoute
+@Serializable data object SendRoute
+@Serializable data object GeneratorRoute
+
+// Opened from the profile picture: the You page, and Settings from there
+@Serializable data object YouRoute
+@Serializable data object SettingsRoute
+@Serializable data object FoldersRoute
+@Serializable data object HealthRoute
+
+/**
+ * A filtered list of items: "type:<n>", "folder:<id>", "nofolder", "collection:<id>", "favorites", "trash", "codes",
+ * "all" (search results).
+ */
+@Serializable data class ListRoute(val filter: String, val title: String = "")
+
+@Serializable data class ItemRoute(val id: String)
+
+/** The item editor: an existing item ([id]), a new one of [kind], or a clone of [cloneOf]. */
+@Serializable data class EditRoute(val id: String = "", val kind: Int = 1, val cloneOf: String = "", val folderId: String = "")
+
+@Serializable data class SendEditRoute(val id: String = "", val kind: Int = 0)
+
+/** One place that knows where things open. */
+class Navigator(val nav: NavHostController) {
+    fun navigate(route: Any) = nav.navigate(route) { launchSingleTop = true }
+    fun back() {
+        nav.popBackStack()
+    }
+}
+
+val LocalNavigator = staticCompositionLocalOf<Navigator> { error("No navigator") }
+
+/**
+ * What a launcher shortcut asked for, done once the vault is unlocked (never on top of the lock screen): "new:<kind>",
+ * "tab:generator", "tab:send", "search".
+ */
+object OpenRequests {
+    val pending = MutableStateFlow<String?>(null)
+}
