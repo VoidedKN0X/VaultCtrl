@@ -506,4 +506,16 @@
     <string name="shortcut_search">Doorzoek de kluis</string>
     <string name="shortcut_lock">Kluis vergrendelen</string>
     <string name="just_now">zojuist</string>
+    <string name="kdf_lowered_title">De server vraagt minder bescherming</string>
+    <string name="kdf_lowered_body">De vorige keer was dit account beschermd met %1$s; nu vraagt de server %2$s. Daardoor is je hoofdwachtwoord makkelijker te raden, en een gehackte of nagemaakte server kan dat met opzet vragen. Er is niets verstuurd.\n\nGa alleen verder als je dit zelf hebt verlaagd in de webkluis.</string>
+    <string name="kdf_lowered_continue">Ik heb het zelf gewijzigd</string>
+    <string name="kdf_lowered_short">De server vraagt een zwakkere bescherming van je hoofdwachtwoord dan voorheen. Log in met je e-mailadres en hoofdwachtwoord om de details te zien.</string>
+    <string name="kdf_advice_title">Zwakke bescherming van je hoofdwachtwoord</string>
+    <string name="kdf_advice_body">Dit account gebruikt %1$s. De standaard van Bitwarden is PBKDF2 600.000 of Argon2id, waardoor een gestolen kopie van je kluis veel moeilijker te kraken is.\n\nVerhoog het in de webkluis: Instellingen &gt; Beveiliging &gt; Sleutels. Daarna moet je overal opnieuw inloggen.</string>
+    <string name="kdf_advice_ok">OK</string>
+    <string name="autofill_unknown_browser">Is dit je browser?</string>
+    <string name="autofill_unknown_browser_body">%1$s (%2$s) zegt dat het %3$s toont. VaultCtrl kent de handtekening van deze browser niet en gelooft de website daarom nog niet. Heb je deze browser zelf geïnstalleerd uit een bron die je vertrouwt, bevestig dat dan één keer.</string>
+    <string name="autofill_trust_browser">%1$s vertrouwen als browser</string>
+    <string name="autofill_trust_browser_sub">Vanaf nu worden logins voor websites aangeboden</string>
+    <string name="autofill_browser_gone">Kon de handtekening van deze app niet lezen</string>
 </resources>

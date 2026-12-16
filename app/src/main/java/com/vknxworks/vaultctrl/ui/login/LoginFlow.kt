@@ -66,12 +66,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vknxworks.vaultctrl.R
 import com.vknxworks.vaultctrl.container
+import com.vknxworks.vaultctrl.data.bw.KdfGuard
+import com.vknxworks.vaultctrl.data.bw.KdfLoweredException
 import com.vknxworks.vaultctrl.data.bw.Login
 import com.vknxworks.vaultctrl.data.bw.Pending
 import com.vknxworks.vaultctrl.data.bw.Session
 import com.vknxworks.vaultctrl.data.bw.str
 import com.vknxworks.vaultctrl.ui.common.errorText
 import com.vknxworks.vaultctrl.ui.common.toast
+import com.vknxworks.vaultctrl.ui.components.CtrlAlertDialog
 import com.vknxworks.vaultctrl.ui.components.CtrlBottomSheet
 import com.vknxworks.vaultctrl.ui.components.CtrlButton
 import com.vknxworks.vaultctrl.ui.components.CtrlSquareButton
@@ -118,6 +121,7 @@ private suspend fun handle(context: android.content.Context, p: Pending, r: Logi
         is Login.Ok -> try {
             val s = withContext(Dispatchers.Default) { Session.fromLogin(p, r.ok, context.container.store) }
             vm.disarmDuo()
+            rememberKdf(context, s)
             vm.loggedIn(s)
             null
         } catch (e: Exception) {
@@ -126,6 +130,27 @@ private suspend fun handle(context: android.content.Context, p: Pending, r: Logi
         is Login.TwoFactor -> { go(Step.TwoFactor(p, r.providers, r.details)); null }
         Login.NewDevice -> { go(Step.NewDevice(p)); null }
     }
+}
+
+/** After a login that worked: this phone remembers the account's key-stretching settings, and says so when they're weak. */
+private suspend fun rememberKdf(context: android.content.Context, s: Session) {
+    val a = s.account()
+    val kdf = a.kdf()
+    withContext(Dispatchers.IO) { context.container.store.rememberKdf(KdfGuard.accountKey(a.region, a.base, a.email), kdf) }
+    if (KdfGuard.belowRecommended(kdf)) context.container.vault.kdfAdvice.value = kdf
+}
+
+/** The server asks for weaker key stretching than before: explain, and only go on when you changed it yourself. */
+@Composable
+private fun KdfLoweredDialog(e: KdfLoweredException, onCancel: () -> Unit, onContinue: () -> Unit) {
+    CtrlAlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.kdf_lowered_title), style = MaterialTheme.typography.titleLarge) },
+        text = { Text(stringResource(R.string.kdf_lowered_body, KdfGuard.describe(e.before), KdfGuard.describe(e.now))) },
+        confirmButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onContinue) { Text(stringResource(R.string.kdf_lowered_continue), color = CtrlColors.Text) } },
+        guard = true,
+    )
 }
 
 @Composable
@@ -190,7 +215,7 @@ fun Segmented(options: List<Pair<String, String>>, selected: String, onPick: (St
                 Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(if (sel) CtrlColors.Accent else Color.Transparent).clickable { onPick(k) }.padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) CtrlColors.OnAccent else CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) CtrlColors.OnAccent else CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.labelLarge.fontSize * 0.6f, maxFontSize = MaterialTheme.typography.labelLarge.fontSize, stepSize = androidx.compose.ui.unit.TextUnit(1f, androidx.compose.ui.unit.TextUnitType.Sp)), textAlign = TextAlign.Center)
             }
         }
     }
@@ -214,8 +239,9 @@ private fun LoginForm(go: (Step) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var apiKey by remember { mutableStateOf(false) }
+    var lowered by remember { mutableStateOf<KdfLoweredException?>(null) }
 
-    fun submit() {
+    fun submit(acceptLower: Boolean = false) {
         val mail = email.trim()
         when {
             mail.isEmpty() || !mail.contains('@') -> { error = context.getString(R.string.enter_email); return }
@@ -228,10 +254,16 @@ private fun LoginForm(go: (Step) -> Unit) {
         val pw = password
         scope.launch {
             try {
-                val p = withContext(Dispatchers.IO) { Pending.start(region, server.trim(), c.vault.deviceId, c.vault.deviceName, mail, pw) }
+                val p = withContext(Dispatchers.IO) {
+                    val remembered = if (acceptLower) null else c.store.rememberedKdf(KdfGuard.accountKey(region, server.trim(), mail))
+                    Pending.start(region, server.trim(), c.vault.deviceId, c.vault.deviceName, mail, pw, remembered)
+                }
                 val r = withContext(Dispatchers.IO) { p.login() }
                 password = ""
                 error = handle(context, p, r, go)
+            } catch (e: KdfLoweredException) {
+                // Nothing was sent. The password stays in the field for "I changed it myself".
+                lowered = e
             } catch (e: Exception) {
                 error = errorText(context, e)
             } finally {
@@ -257,10 +289,11 @@ private fun LoginForm(go: (Step) -> Unit) {
             Text(if (region == "eu") "bitwarden.eu (EU)" else "bitwarden.com (US)", style = CtrlType.Data, color = CtrlColors.Muted, modifier = Modifier.padding(start = 4.dp))
         }
         PlainField(email, { email = it }, stringResource(R.string.email_address), "alex@example.org", KeyboardType.Email)
-        PasswordField(password, { password = it }, stringResource(R.string.master_password), ::submit)
+        PasswordField(password, { password = it }, stringResource(R.string.master_password), { submit() })
+        lowered?.let { e -> KdfLoweredDialog(e, onCancel = { lowered = null }, onContinue = { lowered = null; submit(acceptLower = true) }) }
         ErrorLine(error)
         if (busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).size(28.dp), strokeWidth = 2.dp, color = CtrlColors.AccentText)
-        else CtrlButton(stringResource(R.string.log_in), onClick = ::submit, modifier = Modifier.fillMaxWidth())
+        else CtrlButton(stringResource(R.string.log_in), onClick = { submit() }, modifier = Modifier.fillMaxWidth())
         TextButton(onClick = { apiKey = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.log_in_api_key), color = CtrlColors.AccentText) }
         Text(stringResource(R.string.login_not_available), style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, modifier = Modifier.padding(horizontal = 4.dp))
     }
@@ -300,7 +333,8 @@ private fun ApiKeySheet(region: String, base: String, onDismiss: () -> Unit) {
                 val (i, s, p) = Triple(id.trim(), secret.trim(), pw)
                 scope.launch {
                     try {
-                        val session = withContext(Dispatchers.IO) { Session.fromApiKey(region, base, c.vault.deviceId, c.vault.deviceName, i, s, p, c.store) }
+                        val session = withContext(Dispatchers.IO) { Session.fromApiKey(region, base, c.vault.deviceId, c.vault.deviceName, i, s, p, c.store) { mail -> c.store.rememberedKdf(KdfGuard.accountKey(region, base, mail)) } }
+                        rememberKdf(context, session)
                         c.vault.loggedIn(session)
                         onDismiss()
                     } catch (e: Exception) {

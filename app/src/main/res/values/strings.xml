@@ -539,4 +539,16 @@
     <string name="shortcut_search">Search the vault</string>
     <string name="shortcut_lock">Lock vault</string>
     <string name="just_now">just now</string>
+    <string name="kdf_lowered_title">The server asks for less protection</string>
+    <string name="kdf_lowered_body">Last time this account was protected with %1$s; now the server asks for %2$s. That makes your master password easier to guess, and a hacked or fake server could ask for it on purpose. Nothing was sent.\n\nOnly go on if you lowered this yourself in the web vault.</string>
+    <string name="kdf_lowered_continue">I changed it myself</string>
+    <string name="kdf_lowered_short">The server asks for weaker protection of your master password than before. Log in with your e-mail and master password to see the details.</string>
+    <string name="kdf_advice_title">Weak protection of your master password</string>
+    <string name="kdf_advice_body">This account uses %1$s. Bitwarden\'s default is PBKDF2 600,000 or Argon2id, which makes a stolen copy of your vault much harder to crack.\n\nRaise it in the web vault: Settings &gt; Security &gt; Keys. You\'ll have to log in again everywhere afterwards.</string>
+    <string name="kdf_advice_ok">OK</string>
+    <string name="autofill_unknown_browser">Is this your browser?</string>
+    <string name="autofill_unknown_browser_body">%1$s (%2$s) says it shows %3$s. VaultCtrl has no record of this browser\'s signature, so it doesn\'t take its word for the website yet. If you installed this browser yourself from a source you trust, confirm it once.</string>
+    <string name="autofill_trust_browser">Trust %1$s as a browser</string>
+    <string name="autofill_trust_browser_sub">Its logins for websites are offered from now on</string>
+    <string name="autofill_browser_gone">Couldn\'t read this app\'s signature</string>
 </resources>

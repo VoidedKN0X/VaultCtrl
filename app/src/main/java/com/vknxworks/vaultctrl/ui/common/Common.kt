@@ -78,6 +78,7 @@ private val ERRORS = mapOf(
 /** A readable error for the screen. */
 fun errorText(context: Context, e: Throwable): String = when (e) {
     is OfflineException -> context.getString(R.string.err_unreachable)
+    is com.vknxworks.vaultctrl.data.bw.KdfLoweredException -> context.getString(R.string.kdf_lowered_short)
     is WrongSecretException -> context.getString(if (e.message == "wrong PIN") R.string.wrong_pin_plain else if (e.message?.startsWith("this key") == true) R.string.err_stale_key else R.string.wrong_master_password)
     is CryptoException -> context.getString(
         when (e.kind) {

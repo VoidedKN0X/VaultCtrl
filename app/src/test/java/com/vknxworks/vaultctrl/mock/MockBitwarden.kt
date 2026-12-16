@@ -464,7 +464,8 @@ class MockBitwarden(port: Int = 0) {
         @JvmStatic
         fun main(args: Array<String>) {
             val m = MockBitwarden(args.firstOrNull()?.toInt() ?: 18431)
-            val a = m.add(Account("alex@example.test", "correct horse battery staple", Kdf.Pbkdf2(600_000)))
+            // A second argument sets the first account's PBKDF2 rounds (to try the KDF guard: start with 600000, then again with less).
+            val a = m.add(Account("alex@example.test", "correct horse battery staple", Kdf.Pbkdf2(args.getOrNull(1)?.toInt() ?: 600_000)))
             m.seedDemo(a)
             m.add(Account("twostep@example.test", "correct horse battery staple", Kdf.Argon2id(3, 64, 4), totpSecret = "JBSWY3DPEHPK3PXP", newDeviceCheck = false))
             m.start()

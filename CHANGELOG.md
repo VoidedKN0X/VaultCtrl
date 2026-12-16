@@ -4,6 +4,18 @@ What changed in each VaultCtrl release. Every release on the [Releases page](htt
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.1.3 (2026-12-16)
+
+### Security
+- **Autofill checks the browser itself.** Before VaultCtrl believes which website a browser shows, it checks the browser's signing certificate (33 well-known browsers are built in; a browser that came with the phone counts too). An app that only carries a browser's name gets no website logins. A browser VaultCtrl has no record of asks once, in the autofill screen: "Is this your browser?"
+- **A server can't quietly weaken your master password's protection.** VaultCtrl remembers the key-stretching settings of your account. If the server later asks for less, logging in stops with an explanation before anything is sent; "I changed it myself" goes on.
+- An account below Bitwarden's default (PBKDF2 600,000 or Argon2id) gets an advice after logging in, with where to raise it.
+- The keyboard is asked not to learn from what you type in VaultCtrl. Words it already knows are still suggested.
+- Releases are signed with APK Signature Scheme v3 as well as v2, with the same key: updates install as before.
+
+### Fixed
+- Single-line texts end in an ellipsis or shrink instead of being cut off.
+
 ## v0.1.2 (2026-12-15)
 
 ### Fixed

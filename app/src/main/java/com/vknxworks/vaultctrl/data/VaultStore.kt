@@ -4,11 +4,15 @@ import android.content.Context
 import android.os.SystemClock
 import com.vknxworks.vaultctrl.data.bw.Account
 import com.vknxworks.vaultctrl.data.bw.BwJson
+import com.vknxworks.vaultctrl.data.bw.Kdf
+import com.vknxworks.vaultctrl.data.bw.KdfGuard
 import com.vknxworks.vaultctrl.data.bw.Store
 import com.vknxworks.vaultctrl.data.bw.Tokens
 import com.vknxworks.vaultctrl.data.crypto.DataKeyStore
 import com.vknxworks.vaultctrl.data.crypto.SealedFile
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import java.io.File
@@ -85,6 +89,44 @@ class VaultStore(context: Context, private val dataKeys: DataKeyStore) : Store {
 
     override fun saveCache(v: JsonObject) {
         save(CACHE, BwJson.encodeToString(JsonElement.serializer(), v).toByteArray(Charsets.UTF_8))
+    }
+
+    // ------------------------------------------------------------------------------------ remembered KDF settings
+
+    /**
+     * The key-stretching settings each account last logged in with on this phone (see [KdfGuard]), by a hash of
+     * server and e-mail. Kept when you log out, so a later login is still compared; "Forgot PIN" style resets of
+     * the app's data remove it with everything else.
+     */
+    private fun stringMap(name: String): Map<String, String> = load(name)?.let { b ->
+        runCatching { BwJson.decodeFromString(MapSerializer(String.serializer(), String.serializer()), b.toString(Charsets.UTF_8)) }.getOrNull()
+    } ?: emptyMap()
+
+    private fun saveStringMap(name: String, m: Map<String, String>) {
+        save(name, BwJson.encodeToString(MapSerializer(String.serializer(), String.serializer()), m).toByteArray(Charsets.UTF_8))
+    }
+
+    fun rememberedKdf(accountKey: String): Kdf? = stringMap(KDF)[accountKey]?.let(KdfGuard::decode)
+
+    fun rememberKdf(accountKey: String, kdf: Kdf) = synchronized(lock) {
+        val m = stringMap(KDF)
+        val v = KdfGuard.encode(kdf)
+        if (m[accountKey] == v) return@synchronized
+        // The newest 20 accounts are plenty.
+        saveStringMap(KDF, (m - accountKey).entries.toList().takeLast(19).associate { it.key to it.value } + (accountKey to v))
+    }
+
+    // ------------------------------------------------------------------------------------ browsers you confirmed
+
+    /**
+     * Browsers whose signing certificate VaultCtrl has no built-in record of and that you confirmed yourself in the
+     * autofill screen: package name to the SHA-256 of the certificate it had then (see BrowserTrust). Kept when you
+     * log out; a browser that later shows another certificate is asked about again.
+     */
+    fun confirmedBrowsers(): Map<String, String> = stringMap(BROWSERS)
+
+    fun confirmBrowser(packageName: String, certSha256: String) = synchronized(lock) {
+        saveStringMap(BROWSERS, confirmedBrowsers() + (packageName to certSha256))
     }
 
     // ------------------------------------------------------------------------------------ unlock state
@@ -170,6 +212,8 @@ class VaultStore(context: Context, private val dataKeys: DataKeyStore) : Store {
         const val TOKENS = "tokens.bin"
         const val CACHE = "vault.bin"
         const val UNLOCK = "unlock.bin"
+        const val KDF = "kdf.bin"
+        const val BROWSERS = "browsers.bin"
         const val MAX_PIN_FAILURES = 5
         const val FINGERPRINT_WINDOW_MS = 72L * 3600 * 1000
     }

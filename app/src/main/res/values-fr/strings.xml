@@ -510,4 +510,16 @@
     <string name="shortcut_search">Rechercher dans le coffre</string>
     <string name="shortcut_lock">Verrouiller le coffre</string>
     <string name="just_now">à l\'instant</string>
+    <string name="kdf_lowered_title">Le serveur demande moins de protection</string>
+    <string name="kdf_lowered_body">La dernière fois, ce compte était protégé par %1$s ; le serveur demande maintenant %2$s. Votre mot de passe principal devient plus facile à deviner, et un serveur piraté ou imité pourrait le demander exprès. Rien n\'a été envoyé.\n\nNe continuez que si vous l\'avez vous-même abaissé dans le coffre web.</string>
+    <string name="kdf_lowered_continue">Je l\'ai modifié moi-même</string>
+    <string name="kdf_lowered_short">Le serveur demande une protection plus faible de votre mot de passe principal qu\'auparavant. Connectez-vous avec votre e-mail et votre mot de passe principal pour voir les détails.</string>
+    <string name="kdf_advice_title">Protection faible de votre mot de passe principal</string>
+    <string name="kdf_advice_body">Ce compte utilise %1$s. La valeur par défaut de Bitwarden est PBKDF2 600 000 ou Argon2id, ce qui rend une copie volée de votre coffre bien plus difficile à casser.\n\nAugmentez-la dans le coffre web : Paramètres &gt; Sécurité &gt; Clés. Vous devrez ensuite vous reconnecter partout.</string>
+    <string name="kdf_advice_ok">OK</string>
+    <string name="autofill_unknown_browser">Est-ce votre navigateur ?</string>
+    <string name="autofill_unknown_browser_body">%1$s (%2$s) dit afficher %3$s. VaultCtrl ne connaît pas la signature de ce navigateur et ne le croit donc pas encore pour le site web. Si vous avez installé ce navigateur vous-même depuis une source de confiance, confirmez-le une fois.</string>
+    <string name="autofill_trust_browser">Faire confiance à %1$s comme navigateur</string>
+    <string name="autofill_trust_browser_sub">Ses identifiants de sites web seront proposés désormais</string>
+    <string name="autofill_browser_gone">Impossible de lire la signature de cette application</string>
 </resources>

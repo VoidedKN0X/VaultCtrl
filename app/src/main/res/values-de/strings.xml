@@ -510,4 +510,16 @@
     <string name="shortcut_search">Tresor durchsuchen</string>
     <string name="shortcut_lock">Tresor sperren</string>
     <string name="just_now">gerade eben</string>
+    <string name="kdf_lowered_title">Der Server verlangt weniger Schutz</string>
+    <string name="kdf_lowered_body">Beim letzten Mal war dieses Konto mit %1$s geschützt; jetzt verlangt der Server %2$s. Dadurch lässt sich dein Master-Passwort leichter erraten, und ein gehackter oder gefälschter Server könnte das absichtlich verlangen. Es wurde nichts gesendet.\n\nMach nur weiter, wenn du das selbst im Web-Tresor gesenkt hast.</string>
+    <string name="kdf_lowered_continue">Ich habe es selbst geändert</string>
+    <string name="kdf_lowered_short">Der Server verlangt einen schwächeren Schutz deines Master-Passworts als bisher. Melde dich mit E-Mail und Master-Passwort an, um die Details zu sehen.</string>
+    <string name="kdf_advice_title">Schwacher Schutz deines Master-Passworts</string>
+    <string name="kdf_advice_body">Dieses Konto verwendet %1$s. Bitwardens Standard ist PBKDF2 600.000 oder Argon2id; damit ist eine gestohlene Kopie deines Tresors viel schwerer zu knacken.\n\nErhöhe es im Web-Tresor: Einstellungen &gt; Sicherheit &gt; Schlüssel. Danach musst du dich überall neu anmelden.</string>
+    <string name="kdf_advice_ok">OK</string>
+    <string name="autofill_unknown_browser">Ist das dein Browser?</string>
+    <string name="autofill_unknown_browser_body">%1$s (%2$s) gibt an, %3$s zu zeigen. VaultCtrl kennt die Signatur dieses Browsers nicht und glaubt ihm die Website deshalb noch nicht. Wenn du diesen Browser selbst aus einer vertrauenswürdigen Quelle installiert hast, bestätige ihn einmal.</string>
+    <string name="autofill_trust_browser">%1$s als Browser vertrauen</string>
+    <string name="autofill_trust_browser_sub">Ab jetzt werden Logins für Websites angeboten</string>
+    <string name="autofill_browser_gone">Die Signatur dieser App konnte nicht gelesen werden</string>
 </resources>

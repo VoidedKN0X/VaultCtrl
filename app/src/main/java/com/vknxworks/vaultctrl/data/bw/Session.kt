@@ -82,10 +82,12 @@ class Pending private constructor(
 
     companion object {
         /** Asks the server for the account's KDF, then derives the master key (slow). */
-        fun start(region: String, base: String, deviceId: String, deviceName: String, email: String, password: String): Pending {
+        fun start(region: String, base: String, deviceId: String, deviceName: String, email: String, password: String, remembered: Kdf? = null): Pending {
             val api = Api(Urls.of(region, base), deviceId, deviceName)
             val (kdf, salt) = api.prelogin(email)
             kdf.check()
+            // Before anything derived from the master password leaves the phone.
+            KdfGuard.check(kdf, remembered)
             val s = salt ?: email.trim().lowercase()
             val mk = kdfKey(password, s, kdf)
             val hash = masterPasswordHash(mk, password, 1)
@@ -448,7 +450,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         }
 
         /** Logs in with a personal API key; the master password still decrypts the vault (slow). */
-        fun fromApiKey(region: String, base: String, deviceId: String, deviceName: String, clientId: String, secret: String, password: String, store: Store): Session {
+        fun fromApiKey(region: String, base: String, deviceId: String, deviceName: String, clientId: String, secret: String, password: String, store: Store, remembered: (String) -> Kdf? = { null }): Session {
             val api = Api(Urls.of(region, base), deviceId, deviceName)
             val ok = (api.loginApiKey(clientId, secret) as? Login.Ok)?.ok ?: throw ApiException("the server asked for more than the API key")
             val sync = api.sync()
@@ -456,6 +458,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
             val email = profile.str("email") ?: throw ApiException("no e-mail address in the profile")
             val (kdf, salt) = ok.kdf?.let { it to null } ?: api.prelogin(email)
             kdf.check()
+            KdfGuard.check(kdf, remembered(email))
             val protected = ok.key ?: profile.str("key") ?: throw ApiException("the server sent no account key")
             val mk = kdfKey(password, salt ?: email.trim().lowercase(), kdf)
             val user = try {

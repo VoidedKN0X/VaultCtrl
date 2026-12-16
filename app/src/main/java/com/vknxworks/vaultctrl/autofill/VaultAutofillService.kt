@@ -44,7 +44,10 @@ class VaultAutofillService : AutofillService() {
         }
         if (parsed.isEmpty || parsed.packageName == packageName || parsed.packageName.isEmpty()) return callback.onSuccess(null)
         // The website counts only when a browser reports it (security review): any app can claim any domain.
-        val target = UriMatch.target(parsed.packageName, parsed.webDomain, parsed.webScheme)
+        // And only a browser that is what its name says: its signing certificate is checked (BrowserTrust).
+        val browser = BrowserTrust.verdict(this, parsed.packageName, applicationContext.container.store.confirmedBrowsers())
+        val target = UriMatch.target(parsed.packageName, parsed.webDomain, parsed.webScheme, trusted = browser == UriMatch.Browser.TRUSTED)
+        val unverified = browser == UriMatch.Browser.UNVERIFIED && !parsed.webDomain.isNullOrBlank()
         val vm = applicationContext.container.vault
         val response = FillResponse.Builder()
         var any = false
@@ -62,6 +65,8 @@ class VaultAutofillService : AutofillService() {
             .putExtra(AutofillActivity.EXTRA_PACKAGE, target.packageName)
             .putExtra(AutofillActivity.EXTRA_WEB_DOMAIN, target.webHost)
             .putExtra(AutofillActivity.EXTRA_WEB_SCHEME, target.webScheme)
+        // A browser by name only: its website isn't believed, but the picker can ask you about the browser once.
+        if (unverified) intent.putExtra(AutofillActivity.EXTRA_CLAIMED_DOMAIN, parsed.webDomain).putExtra(AutofillActivity.EXTRA_CLAIMED_SCHEME, parsed.webScheme)
         // Mutable: Android adds the screen's structure to it. Explicit, to VaultCtrl's own (not exported) activity.
         val sender = PendingIntent.getActivity(this, REQUEST.incrementAndGet(), intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_CANCEL_CURRENT).intentSender
         val locked = vm.state.value != VaultManager.State.UNLOCKED

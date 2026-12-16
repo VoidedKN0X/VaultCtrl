@@ -1,0 +1,5 @@
+# The permissions VaultCtrl's release APK asks for (checked in CI by .github/scripts/check-permissions.sh).
+# A change here needs a line in the README's permissions section too.
+android.permission.HIDE_OVERLAY_WINDOWS
+android.permission.INTERNET
+android.permission.USE_BIOMETRIC

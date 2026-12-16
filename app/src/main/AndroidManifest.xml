@@ -16,6 +16,17 @@
 
     <!-- intentMatchingFlags (Android 16+): other apps can only start VaultCtrl with an intent that matches its
          filters (the launcher, its launcher shortcuts and, only while a Duo login waits, bitwarden:// links). -->
+    <!-- Autofill checks a browser's signing certificate before it believes the website it shows (BrowserTrust):
+         for that, VaultCtrl must be allowed to see the installed browsers (apps that open https links). Nothing
+         else on the phone becomes visible to it. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
     <application
         android:name=".VaultCtrlApp"
         android:allowBackup="false"

@@ -352,15 +352,39 @@ class LogicTest {
     fun onlyBrowsersMayClaimAWebsite() {
         // Any app can put any web domain in its own screen; only a browser's is believed.
         val bank = Item(id = "b", name = "Bank", kind = ItemType.LOGIN, login = LoginData(username = "me", password = "pw", uris = listOf(Uri("https://bank.example"))))
-        val fake = UriMatch.target("com.evil.flashlight", "bank.example", "https")
+        val fake = UriMatch.target("com.evil.flashlight", "bank.example", "https", trusted = true)
         assertFalse(fake.isWeb)
         assertEquals("com.evil.flashlight", fake.packageName)
         assertTrue(UriMatch.logins(listOf(bank), fake, null).isEmpty())
-        val chrome = UriMatch.target("com.android.chrome", "bank.example", "https")
+        val chrome = UriMatch.target("com.android.chrome", "bank.example", "https", trusted = true)
         assertTrue(chrome.isWeb)
         assertEquals(listOf("b"), UriMatch.logins(listOf(bank), chrome, null).map { it.id })
         // An app without a web domain is matched by its package, browser or not.
-        assertEquals("org.mozilla.firefox", UriMatch.target("org.mozilla.firefox", null, null).packageName)
-        assertFalse(UriMatch.target("org.mozilla.firefox", " ", null).isWeb)
+        assertEquals("org.mozilla.firefox", UriMatch.target("org.mozilla.firefox", null, null, trusted = true).packageName)
+        assertFalse(UriMatch.target("org.mozilla.firefox", " ", null, trusted = true).isWeb)
+        // A browser's name on an app whose identity didn't check out: treated as an app.
+        val named = UriMatch.target("com.android.chrome", "bank.example", "https", trusted = false)
+        assertFalse(named.isWeb)
+        assertTrue(UriMatch.logins(listOf(bank), named, null).isEmpty())
+    }
+
+    @Test
+    fun aBrowserIsItsNameAndItsCertificate() {
+        val chrome = "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"
+        val other = "00".repeat(32)
+        assertEquals(UriMatch.Browser.TRUSTED, UriMatch.browser("com.android.chrome", setOf(chrome), system = false, confirmed = null))
+        // Chrome's name with another certificate, sideloaded: not believed, also not after a confirmation of a third certificate.
+        assertEquals(UriMatch.Browser.UNVERIFIED, UriMatch.browser("com.android.chrome", setOf(other), system = false, confirmed = null))
+        assertEquals(UriMatch.Browser.UNVERIFIED, UriMatch.browser("com.android.chrome", setOf(other), system = false, confirmed = "11".repeat(32)))
+        // The phone maker's own build, or one you confirmed with exactly this certificate.
+        assertEquals(UriMatch.Browser.TRUSTED, UriMatch.browser("com.android.chrome", setOf(other), system = true, confirmed = null))
+        assertEquals(UriMatch.Browser.TRUSTED, UriMatch.browser("org.torproject.torbrowser", setOf(other), system = false, confirmed = other))
+        assertEquals(UriMatch.Browser.UNVERIFIED, UriMatch.browser("org.torproject.torbrowser", setOf(other), system = false, confirmed = null))
+        // Not installed (no certificate readable), and apps that aren't browsers at all.
+        assertEquals(UriMatch.Browser.UNVERIFIED, UriMatch.browser("com.android.chrome", emptySet(), system = false, confirmed = null))
+        assertEquals(UriMatch.Browser.NO, UriMatch.browser("com.evil.flashlight", setOf(chrome), system = true, confirmed = chrome))
+        // Every pinned browser is in the list of browsers, and every pin is a SHA-256 in lower-case hex.
+        assertTrue(UriMatch.TRUSTED_BROWSERS.containsAll(UriMatch.BROWSER_CERTS.keys))
+        assertTrue(UriMatch.BROWSER_CERTS.values.flatten().all { it.matches(Regex("[0-9a-f]{64}")) })
     }
 }

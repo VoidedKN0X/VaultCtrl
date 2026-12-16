@@ -33,7 +33,7 @@ VaultCtrl is not made by or affiliated with Bitwarden Inc. or the Vaultwarden pr
 - Optional website icons from your server's icon service
 - Folders: add, rename, delete
 
-**Autofill** (Android's autofill service, which you choose in Settings): logins are offered for their own website (as reported by a known browser, and only into fields of that website, not another site's frame), or for an app through an `androidapp://` website (matched by package name); **Search VaultCtrl** unlocks if needed and fills any login you pick. Protected items ask for the master password first.
+**Autofill** (Android's autofill service, which you choose in Settings): logins are offered for their own website (as reported by a known browser whose signing certificate checks out (a browser VaultCtrl has no record of asks you once), and only into fields of that website, not another site's frame), or for an app through an `androidapp://` website (matched by package name); **Search VaultCtrl** unlocks if needed and fills any login you pick. Protected items ask for the master password first.
 
 **Send**: new text or file Send with Bitwarden's options (deletion date, expiry, maximum views, password, hide the text, hide my e-mail, private notes, disable), edit, remove the password, delete, copy the link. Links work with the official apps and the web.
 

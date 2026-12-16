@@ -92,6 +92,9 @@ jobs:
           # were deleted by hand; and a release must not be built from files an earlier run left behind.
           cache-disabled: true
 
+      - name: Check the app doesn't log
+        run: bash .github/scripts/check-logging.sh
+
       - name: Build release APK (unsigned)
         run: |
           chmod +x gradlew
@@ -140,6 +143,14 @@ jobs:
             exit 1
           fi
           echo "Only the expected permissions."
+
+      - name: Check the libraries for known vulnerabilities
+        # Every library in the APK (deps.txt from the Google-free step) against the OSV advisory database.
+        run: python3 -I .github/scripts/check-dependencies.py deps.txt
+
+      - name: Check the APK's permissions
+        # Exactly the permissions in .github/permissions.txt: a new one can't slip into a release.
+        run: bash .github/scripts/check-permissions.sh "$(ls app/build/outputs/apk/release/*.apk | head -1)"
 
       - name: Report build errors
         if: failure()
@@ -222,13 +233,15 @@ jobs:
           ks="$RUNNER_TEMP/release.jks"
           trap 'rm -f "$ks"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ks"
-          # The same schemes the Android Gradle plugin used for these releases (minSdk 35): APK
-          # Signature Scheme v2 only. Passwords are read from the environment, never the command line.
+          # APK Signature Scheme v2 and v3, with the same key as every earlier release (those were v2
+          # only), so this installs as an update over them. v3 is what lets the key be replaced later
+          # without anyone reinstalling (a rotation record signed by this key); minSdk 35 phones all
+          # read v3. Passwords are read from the environment, never the command line.
           "${tools}apksigner" sign \
             --ks "$ks" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --v1-signing-enabled false --v2-signing-enabled true \
-            --v3-signing-enabled false --v4-signing-enabled false \
+            --v3-signing-enabled true --v4-signing-enabled false \
             --out "out/VaultCtrl-${TAG}.apk" work/aligned.apk
           rm -f "$ks"
           echo "release_signed=true" >> "$GITHUB_OUTPUT"
@@ -252,8 +265,10 @@ jobs:
             echo "::error title=Wrong signing key::$apk has $signers signer(s), first ${actual:-none}; expected only the VaultCtrl release key $EXPECTED_CERT_SHA256"
             exit 1
           fi
-          if ! grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' signer.txt; then
-            echo "::error title=Not v2-signed::$apk has no valid APK Signature Scheme v2 signature"
+          # v3 is the scheme phones with Android 9 and later check (minSdk is 35, so all of them; apksigner
+          # then reports v2 as "not used", although the v2 signature is in the file too).
+          if ! grep -q 'Verified using v3 scheme (APK Signature Scheme v3): true' signer.txt; then
+            echo "::error title=Not v3-signed::$apk has no valid APK Signature Scheme v3 signature"
             exit 1
           fi
           "${tools}zipalign" -c -P 16 4 "$apk"

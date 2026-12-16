@@ -82,6 +82,8 @@ class AutofillActivity : ComponentActivity() {
         val usernameIds = intent.getParcelableArrayListExtra(EXTRA_USERNAME_IDS, AutofillId::class.java) ?: arrayListOf()
         val passwordIds = intent.getParcelableArrayListExtra(EXTRA_PASSWORD_IDS, AutofillId::class.java) ?: arrayListOf()
         val target = UriMatch.Target(intent.getStringExtra(EXTRA_PACKAGE), intent.getStringExtra(EXTRA_WEB_DOMAIN), intent.getStringExtra(EXTRA_WEB_SCHEME))
+        // A browser VaultCtrl couldn't check (see BrowserTrust): the website it shows, to use once you say it's yours.
+        val claimed = intent.getStringExtra(EXTRA_CLAIMED_DOMAIN)?.takeIf { it.isNotBlank() && target.packageName != null }?.let { UriMatch.Target(null, it, intent.getStringExtra(EXTRA_CLAIMED_SCHEME)) }
         setResult(Activity.RESULT_CANCELED)
         setContent {
             val c = LocalContext.current.container
@@ -89,7 +91,7 @@ class AutofillActivity : ComponentActivity() {
             GuardWindow(true, sensitive = state != VaultManager.State.UNLOCKED)
             VaultCtrlTheme(isSystemInDarkTheme()) {
                 when (state) {
-                    VaultManager.State.UNLOCKED -> Picker(target, onCancel = ::finish) { item -> fill(item, usernameIds, passwordIds) }
+                    VaultManager.State.UNLOCKED -> Picker(target, claimed, onCancel = ::finish) { item -> fill(item, usernameIds, passwordIds) }
                     VaultManager.State.LOCKED -> LockScreen(onBack = ::finish)
                     VaultManager.State.LOADING -> Box(Modifier.fillMaxSize().pulseBackground())
                     else -> Surface(Modifier.fillMaxSize().pulseBackground(), color = Color.Transparent) {
@@ -117,20 +119,29 @@ class AutofillActivity : ComponentActivity() {
         const val EXTRA_PACKAGE = "package"
         const val EXTRA_WEB_DOMAIN = "web_domain"
         const val EXTRA_WEB_SCHEME = "web_scheme"
+        const val EXTRA_CLAIMED_DOMAIN = "claimed_domain"
+        const val EXTRA_CLAIMED_SCHEME = "claimed_scheme"
     }
 }
 
 @Composable
-private fun Picker(target: UriMatch.Target, onCancel: () -> Unit, onPick: (Item) -> Unit) {
+private fun Picker(asked: UriMatch.Target, claimed: UriMatch.Target?, onCancel: () -> Unit, onPick: (Item) -> Unit) {
     val context = LocalContext.current
     val c = context.container
+    // Once you confirm an unchecked browser, its website counts (now and from then on).
+    var confirmed by remember { mutableStateOf(false) }
+    val target = if (confirmed && claimed != null) claimed else asked
+    val browserPackage = asked.packageName
+    val browserLabel = remember(browserPackage) {
+        browserPackage?.let { p -> runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(p, 0)).toString() }.getOrNull() } ?: browserPackage.orEmpty()
+    }
     val vault by c.vault.vault.collectAsStateWithLifecycle()
     val settings by c.settings.settings.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var reprompt by remember { mutableStateOf<Item?>(null) }
     val logins = vault?.items?.filter { it.kind == ItemType.LOGIN && it.deleted == null && !it.broken } ?: emptyList()
-    val matching = remember(vault) { UriMatch.logins(logins, target, settings.defaultMatch) }
-    val shown = remember(vault, query) { if (query.isBlank()) logins.filter { it !in matching } else logins.filter { it.matches(query) } }
+    val matching = remember(vault, target) { UriMatch.logins(logins, target, settings.defaultMatch) }
+    val shown = remember(vault, query, target) { if (query.isBlank()) logins.filter { it !in matching } else logins.filter { it.matches(query) } }
     fun pick(it: Item) = if (it.reprompt) reprompt = it else onPick(it)
     BackHandler(onBack = onCancel)
     Surface(Modifier.fillMaxSize().pulseBackground(), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
@@ -152,6 +163,24 @@ private fun Picker(target: UriMatch.Target, onCancel: () -> Unit, onPick: (Item)
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 4.dp),
             )
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                if (claimed != null && !confirmed && browserPackage != null && query.isBlank()) item {
+                    Group(stringResource(R.string.autofill_unknown_browser)) {
+                        Text(
+                            stringResource(R.string.autofill_unknown_browser_body, browserLabel, browserPackage, claimed.webHost.orEmpty()),
+                            style = MaterialTheme.typography.bodyMedium, color = CtrlColors.Muted,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                        GroupRow(stringResource(R.string.autofill_trust_browser, browserLabel), stringResource(R.string.autofill_trust_browser_sub), onClick = {
+                            val cert = BrowserTrust.identity(context, browserPackage).first.firstOrNull()
+                            if (cert != null) {
+                                c.store.confirmBrowser(browserPackage, cert)
+                                confirmed = true
+                            } else {
+                                toast(context, R.string.autofill_browser_gone)
+                            }
+                        })
+                    }
+                }
                 if (query.isBlank() && matching.isNotEmpty()) item {
                     Group(stringResource(R.string.autofill_for_this)) {
                         matching.forEach { GroupRow(displayName(context, it), it.login.username, onClick = { pick(it) }) }

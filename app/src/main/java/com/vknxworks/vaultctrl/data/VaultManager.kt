@@ -74,6 +74,9 @@ class VaultManager(
     /** What the generator made, newest first, until the vault locks. */
     val generatorHistory = MutableStateFlow<List<String>>(emptyList())
 
+    /** Set after a login with key-stretching settings below Bitwarden's defaults: the advice to raise them, shown once. */
+    val kdfAdvice = MutableStateFlow<com.vknxworks.vaultctrl.data.bw.Kdf?>(null)
+
     fun generated(value: String) {
         if (value.isNotEmpty()) generatorHistory.value = (listOf(value) + generatorHistory.value.filter { it != value }).take(50)
     }

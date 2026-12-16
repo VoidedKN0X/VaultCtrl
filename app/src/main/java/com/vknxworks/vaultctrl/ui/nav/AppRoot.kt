@@ -62,6 +62,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.vknxworks.vaultctrl.R
+import com.vknxworks.vaultctrl.container
 import com.vknxworks.vaultctrl.ui.components.CtrlBottomBar
 import com.vknxworks.vaultctrl.ui.components.LocalBottomClearance
 import com.vknxworks.vaultctrl.ui.components.TabItem
@@ -130,6 +131,18 @@ private fun MainScaffold() {
             r == "search" -> navigator.navigate(ListRoute("all"))
             r.startsWith("new:") -> navigator.navigate(EditRoute(kind = r.removePrefix("new:").toIntOrNull() ?: 1))
         }
+    }
+
+    // After a login with key-stretching settings below Bitwarden's defaults: say so once, with what to do.
+    val adviceVault = androidx.compose.ui.platform.LocalContext.current.container.vault
+    val kdfAdvice by adviceVault.kdfAdvice.collectAsStateWithLifecycle()
+    kdfAdvice?.let { k ->
+        com.vknxworks.vaultctrl.ui.components.CtrlAlertDialog(
+            onDismissRequest = { adviceVault.kdfAdvice.value = null },
+            title = { Text(stringResource(R.string.kdf_advice_title), style = MaterialTheme.typography.titleLarge) },
+            text = { Text(stringResource(R.string.kdf_advice_body, com.vknxworks.vaultctrl.data.bw.KdfGuard.describe(k))) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { adviceVault.kdfAdvice.value = null }) { Text(stringResource(R.string.kdf_advice_ok)) } },
+        )
     }
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
