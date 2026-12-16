@@ -184,7 +184,7 @@ fun CopySheet(item: Item, onOpen: () -> Unit, onDismiss: () -> Unit) {
     }
     CtrlBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text(displayName(context, item), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp), maxLines = 2)
+            Text(displayName(context, item), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
             val pw = item.viewPassword
             when (item.kind) {
                 ItemType.LOGIN -> {

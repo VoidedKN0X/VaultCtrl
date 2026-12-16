@@ -98,7 +98,7 @@ val LocalBottomClearance = compositionLocalOf { 0.dp }
 /** "SUM/CTRL": the app's wordmark, the slash in the accent. */
 @Composable
 fun CtrlWordmark(name: String, modifier: Modifier = Modifier) {
-    androidx.compose.material3.Text(name.lowercase().replaceFirstChar { it.uppercase() } + "Ctrl", modifier = modifier, style = androidx.compose.material3.MaterialTheme.typography.titleSmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    androidx.compose.material3.Text(name.lowercase().replaceFirstChar { it.uppercase() } + "Ctrl", modifier = modifier, style = androidx.compose.material3.MaterialTheme.typography.titleSmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** A mono section label: UPPERCASE, spaced out, muted. */
@@ -117,7 +117,7 @@ fun StatusDot(active: Boolean, modifier: Modifier = Modifier, color: Color = if 
 @Composable
 fun StatusTag(text: String, active: Boolean, modifier: Modifier = Modifier, color: Color = if (active) CtrlColors.AccentText else CtrlColors.Inactive) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(text.uppercase(), style = CtrlType.Status, color = color, maxLines = 1)
+        Text(text.uppercase(), style = CtrlType.Status, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(8.dp))
         StatusDot(active)
     }
@@ -175,7 +175,7 @@ fun CtrlHeroCard(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = CtrlType.LabelStrong, color = CtrlColors.Text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (meta != null) Text(meta, style = CtrlType.LabelStrong, color = CtrlColors.Text, maxLines = 1)
+            if (meta != null) Text(meta, style = CtrlType.LabelStrong, color = CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides CtrlColors.Text) {
             content()

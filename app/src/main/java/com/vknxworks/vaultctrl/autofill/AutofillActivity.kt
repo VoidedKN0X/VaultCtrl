@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vknxworks.vaultctrl.R
@@ -138,7 +139,7 @@ private fun Picker(target: UriMatch.Target, onCancel: () -> Unit, onPick: (Item)
                 CtrlSquareButton(Icons.Outlined.Close, stringResource(R.string.cancel), onClick = onCancel)
                 Column(Modifier.padding(start = 14.dp).weight(1f)) {
                     Text(stringResource(R.string.autofill_pick_title), style = MaterialTheme.typography.titleLarge)
-                    Text(target.webHost ?: target.packageName ?: "", style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, maxLines = 1)
+                    Text(target.webHost ?: target.packageName ?: "", style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             CtrlTextField(

@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vknxworks.vaultctrl.R
@@ -154,8 +155,8 @@ private fun CodeRow(item: Item) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(displayName(context, item), style = MaterialTheme.typography.bodyLarge, color = CtrlColors.Text, maxLines = 1)
-            if (item.login.username.isNotEmpty()) Text(item.login.username, style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, maxLines = 1)
+            Text(displayName(context, item), style = MaterialTheme.typography.bodyLarge, color = CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (item.login.username.isNotEmpty()) Text(item.login.username, style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(if (item.reprompt) "••• •••" else Totp.spaced(now.code), style = CtrlType.Data.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize), color = CtrlColors.AccentText)
         Spacer(Modifier.width(10.dp))

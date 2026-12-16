@@ -107,7 +107,7 @@ fun YouScreen() {
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(account?.name?.ifEmpty { null } ?: account?.email ?: "", style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(account?.email?.takeIf { account.name.isNotEmpty() }, account?.host()).joinToString(" · "), style = CtrlType.Data, color = CtrlColors.Muted, maxLines = 2)
+                    Text(listOfNotNull(account?.email?.takeIf { account.name.isNotEmpty() }, account?.host()).joinToString(" · "), style = CtrlType.Data, color = CtrlColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
 

@@ -77,6 +77,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -459,7 +460,7 @@ private fun PinPadScreen(
                         Box(Modifier.weight(1f)) {
                             when {
                                 showConfirm -> PadKey(enabled, onConfirm, CtrlColors.Accent, null, null) {
-                                    Text(confirmLabel.uppercase(), style = CtrlType.LabelStrong, color = CtrlColors.OnAccent, maxLines = 1)
+                                    Text(confirmLabel.uppercase(), style = CtrlType.LabelStrong, color = CtrlColors.OnAccent, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = CtrlType.LabelStrong.fontSize * 0.6f, maxFontSize = CtrlType.LabelStrong.fontSize, stepSize = 1.sp))
                                 }
                                 onBiometric != null -> PadKey(true, onBiometric, Color.Transparent, CtrlColors.AccentText, stringResource(R.string.use_fingerprint)) {
                                     Icon(Icons.Outlined.Fingerprint, null, Modifier.size(26.dp), tint = CtrlColors.AccentText)

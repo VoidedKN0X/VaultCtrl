@@ -239,7 +239,7 @@ fun GroupRow(
         }
         if (value != null) {
             Spacer(Modifier.width(12.dp))
-            Text(value, style = CtrlType.Data, color = CtrlColors.Muted, maxLines = 1)
+            Text(value, style = CtrlType.Data, color = CtrlColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (trailing != null) {
             Spacer(Modifier.width(12.dp))
