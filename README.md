@@ -12,6 +12,15 @@ VaultCtrl is not made by or affiliated with Bitwarden Inc. or the Vaultwarden pr
 
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/VoidedKN0X/VaultCtrl"><img src=".github/assets/badge_obtainium.png" alt="Get it on Obtainium" height="80"></a> <a href="https://voidedkn0x.github.io/CtrlF-Droid/"><img src=".github/assets/badge_ctrlf-droid.png" alt="Get it from our F-Droid repo" height="80"></a>
 
+## Screenshots
+
+<p>
+<img src=".github/assets/screenshots/1-vault.png" width="200" alt="Vault">
+<img src=".github/assets/screenshots/2-login.png" width="200" alt="Login">
+<img src=".github/assets/screenshots/3-folders.png" width="200" alt="Folders">
+<img src=".github/assets/screenshots/4-generator.png" width="200" alt="Generator">
+</p>
+
 ## Features
 
 **Account**
