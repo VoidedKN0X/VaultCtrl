@@ -72,15 +72,6 @@ VaultCtrl is not made by or affiliated with Bitwarden Inc. or the Vaultwarden pr
 
 **A self-hosted server with a certificate from your own CA:** install the CA on the phone (Settings > Security > Encryption & credentials > Install a certificate > CA certificate); VaultCtrl uses the phone's trust store (for a self-hosted server only: Bitwarden's own cloud and Have I Been Pwned are only accepted with the phone's built-in CAs, so an installed CA can't intercept them). Plain `http://` is only accepted for this phone itself (127.0.0.1).
 
-## Getting started
-
-- **Log in:** pick US, EU or Self-hosted, then your e-mail and master password. If Bitwarden's cloud asks for a captcha, use **Log in with an API key** (web vault > Settings > Security > Keys).
-- **Autofill:** Settings > Autofill service, then choose VaultCtrl in Android's list.
-- **Unlock faster:** Settings > Unlock with PIN, and Unlock with fingerprint.
-- **Duo:** VaultCtrl opens Duo in your browser; after you approve, the browser hands the answer back. If it doesn't, paste the address the browser ended on.
-
-Settings and About are behind your profile picture at the top right of every tab.
-
 ## Is it safe to install?
 
 - **Open source.** All of VaultCtrl's code is in this repo, under the GPL-3.0 licence.
@@ -106,6 +97,19 @@ Settings and About are behind your profile picture at the top right of every tab
 
 No camera, storage, location, contacts or notification permission. Files for attachments and Sends come from Android's file picker.
 
+## Getting started
+
+- **Log in:** pick US, EU or Self-hosted, then your e-mail and master password. If Bitwarden's cloud asks for a captcha, use **Log in with an API key** (web vault > Settings > Security > Keys).
+- **Autofill:** Settings > Autofill service, then choose VaultCtrl in Android's list.
+- **Unlock faster:** Settings > Unlock with PIN, and Unlock with fingerprint.
+- **Duo:** VaultCtrl opens Duo in your browser; after you approve, the browser hands the answer back. If it doesn't, paste the address the browser ended on.
+
+Settings and About are behind your profile picture at the top right of every tab.
+
+## Privacy
+
+**Telemetry-free.** No analytics, crash reporting or tracking. VaultCtrl talks only to your Bitwarden or Vaultwarden server, Have I Been Pwned (when you check passwords: only 5 characters of each SHA-1 hash leave the phone) and the icon service (when you turn website icons on). It's left out of Android's cloud backup and phone-to-phone transfer.
+
 ## Security
 
 - **Cryptography as in the Bitwarden SDK:** AES-256-CBC with HMAC-SHA256 cipher strings (the MAC is checked in constant time before anything is decrypted; the old MAC-less type 0 only with an AES-only key, as the SDK does), HKDF-stretched keys, RSA-2048-OAEP for organisation keys, encrypted attachments and Send files. PBKDF2 and Argon2id are checked against Bitwarden's limits before any work is done, so a hostile server can't weaken them or exhaust the phone. The SDK's test vectors and the RFC vectors (Argon2id, PBKDF2, BLAKE2b, TOTP, Ed25519) are part of the unit tests.
@@ -115,9 +119,7 @@ No camera, storage, location, contacts or notification permission. Files for att
 - **Duo hand-back:** `bitwarden://` links are only accepted while a Duo login is waiting; the link handler is switched off the rest of the time. Duo's page only opens when it's an https:// address.
 - **Network:** https only (the phone's trust store, including CAs you installed), except 127.0.0.1. No secrets are ever logged.
 
-## Privacy
-
-**Telemetry-free.** No analytics, crash reporting or tracking. VaultCtrl talks only to your Bitwarden or Vaultwarden server, Have I Been Pwned (when you check passwords: only 5 characters of each SHA-1 hash leave the phone) and the icon service (when you turn website icons on). It's left out of Android's cloud backup and phone-to-phone transfer.
+Found a security problem? Please don't open a public issue: [report it privately](https://github.com/VoidedKN0X/VaultCtrl/security/advisories/new). [SECURITY.md](SECURITY.md) says what counts, which versions get fixes and how releases are built and protected.
 
 ## What VaultCtrl can't do on Android
 
