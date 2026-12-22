@@ -16,9 +16,9 @@ VaultCtrl is not made by or affiliated with Bitwarden Inc. or the Vaultwarden pr
 
 <p>
 <img src=".github/assets/screenshots/1-vault.png" width="200" alt="Vault">
-<img src=".github/assets/screenshots/2-login.png" width="200" alt="Login">
+<img src=".github/assets/screenshots/2-item.png" width="200" alt="Item">
 <img src=".github/assets/screenshots/3-folders.png" width="200" alt="Folders">
-<img src=".github/assets/screenshots/4-generator.png" width="200" alt="Generator">
+<img src=".github/assets/screenshots/4-vault-light.png" width="200" alt="Vault light">
 </p>
 
 ## Features
