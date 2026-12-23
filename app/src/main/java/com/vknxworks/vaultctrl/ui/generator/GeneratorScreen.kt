@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vknxworks.vaultctrl.ui.nav.GeneratorRoute
+import com.vknxworks.vaultctrl.ui.nav.rememberTabScrollState
 import kotlinx.coroutines.launch
 import com.vknxworks.vaultctrl.R
 import com.vknxworks.vaultctrl.container
@@ -75,7 +77,7 @@ fun GeneratorScreen() {
                 CtrlSquareButton(Icons.Outlined.History, stringResource(R.string.generator_history), onClick = { history = true })
             })
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberTabScrollState(GeneratorRoute)).imePadding()) {
             GeneratorBody(settings.generator, null) { o -> saveOptions(c, o) }
             Box(Modifier.bottomClearance())
         }

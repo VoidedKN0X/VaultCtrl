@@ -174,8 +174,10 @@ data class TotpNow(val code: String, val left: Long, val period: Long)
 fun rememberTotp(key: String): TotpNow? {
     val totp = remember(key) { Totp.parse(key) } ?: return null
     var tick by remember { mutableLongStateOf(Dates.now()) }
+    val onScreen = rememberOnScreen()
     LaunchedEffect(totp) {
         while (true) {
+            onScreen()
             tick = Dates.now()
             delay(1000 - System.currentTimeMillis() % 1000)
         }

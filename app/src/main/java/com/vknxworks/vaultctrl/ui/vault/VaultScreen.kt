@@ -61,6 +61,8 @@ import com.vknxworks.vaultctrl.ui.nav.EditRoute
 import com.vknxworks.vaultctrl.ui.nav.ItemRoute
 import com.vknxworks.vaultctrl.ui.nav.ListRoute
 import com.vknxworks.vaultctrl.ui.nav.LocalNavigator
+import com.vknxworks.vaultctrl.ui.nav.VaultRoute
+import com.vknxworks.vaultctrl.ui.nav.rememberTabListState
 import com.vknxworks.vaultctrl.ui.theme.CtrlColors
 import com.vknxworks.vaultctrl.ui.theme.Gutter
 
@@ -118,7 +120,7 @@ fun VaultScreen() {
             return@Column
         }
         if (query.isNotBlank()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(state = rememberTabListState(VaultRoute), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item { Text(plural(results.size, R.string.n_result, R.string.n_results), style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, modifier = Modifier.padding(horizontal = Gutter + 16.dp, vertical = 8.dp)) }
                 item { if (results.isEmpty()) MessageView(Icons.Outlined.Search, stringResource(R.string.no_matches)) }
                 items(results, key = { it.id }) { ItemRow(it) { nav.navigate(ItemRoute(it.id)) } }
@@ -129,7 +131,7 @@ fun VaultScreen() {
         if (live.isEmpty() && v.items.none { it.deleted != null }) {
             MessageView(Icons.Outlined.Inventory2, stringResource(R.string.vault_empty), stringResource(R.string.vault_empty_body), Modifier.bottomClearance(), stringResource(R.string.new_), onAction = { newSheet = true })
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(state = rememberTabListState(VaultRoute), modifier = Modifier.fillMaxSize()) {
                 item {
                     if (account != null && account.lastSync > 0 && !syncing) {
                         Text(stringResource(R.string.synced_when, whenText(account.lastSync)), style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, modifier = Modifier.padding(horizontal = Gutter + 16.dp, vertical = 4.dp))

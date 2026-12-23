@@ -70,6 +70,8 @@ import com.vknxworks.vaultctrl.ui.components.bottomClearance
 import com.vknxworks.vaultctrl.ui.login.PasswordField
 import com.vknxworks.vaultctrl.ui.nav.LocalNavigator
 import com.vknxworks.vaultctrl.ui.nav.SendEditRoute
+import com.vknxworks.vaultctrl.ui.nav.SendRoute
+import com.vknxworks.vaultctrl.ui.nav.rememberTabListState
 import com.vknxworks.vaultctrl.ui.theme.CtrlColors
 import com.vknxworks.vaultctrl.ui.theme.Gutter
 import com.vknxworks.vaultctrl.ui.vault.MAX_FILE
@@ -94,7 +96,7 @@ fun SendScreen() {
         if (sends.isEmpty()) {
             MessageView(Icons.AutoMirrored.Outlined.Send, stringResource(R.string.no_sends), stringResource(R.string.no_sends_body), Modifier.bottomClearance(), stringResource(R.string.new_), onAction = { newSheet = true })
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
+            LazyColumn(state = rememberTabListState(SendRoute), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
                 item { Text(stringResource(R.string.send_intro), style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, modifier = Modifier.padding(horizontal = Gutter + 16.dp, vertical = 4.dp)) }
                 for ((title, kind) in listOf(R.string.text to 0, R.string.file to 1)) {
                     val list = sends.filter { it.kind == kind }
