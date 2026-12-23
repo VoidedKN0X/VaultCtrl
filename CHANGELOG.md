@@ -6,7 +6,9 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 
 ## v0.1.4 (2026-12-23)
 
-Checked before this release was published, with test builds on a Samsung Galaxy S9 and a stand-in server with a made-up vault: updating from 0.1.3 with a PIN set keeps the account and the vault; unlocking with the PIN and with the master password after the update; opening a login, leaving the app and coming back; going back to the top on Vault and Generator (Send had too little to scroll). Not tried: fingerprint unlock, because that phone has no screen lock, a login with a verification code, and a real server.
+Checked before this release was published, with test builds on a Samsung Galaxy S9 and a stand-in server with a made-up vault: updating from 0.1.3 with a PIN set keeps the account and the vault; unlocking with the PIN and with the master password after the update; opening a login, leaving the app and coming back; going back to the top on Vault and Generator (Send had too little to scroll). Not tried: fingerprint unlock, because that phone has no screen lock, and a real server.
+
+Checked right after the release, with a test build of the same code: a made-up login's verification code and its seconds were the same as a code computed on a PC, across the change to the next code, after more than a minute in another app, and after locking and unlocking. The list of all codes was not opened.
 
 ### Fixed
 - **Tap the tab you're on to go back to the top** of its page. Until now that did nothing.
