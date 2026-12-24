@@ -230,7 +230,7 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
 
     /**
      * Deletes everything about the account (logging out). Files are overwritten before they're removed. What was set aside
-     * earlier because its key was gone stays: it opens with nothing the phone has.
+     * earlier because it couldn't be opened stays, sealed as it was; removing the app or its data deletes that too.
      */
     fun forgetAll() = synchronized(lock) {
         for (name in ALL) files.forget(name)
