@@ -456,7 +456,7 @@
     <string name="confirm_its_you">Bestätige, dass du es bist</string>
     <string name="reprompt_body">Dieser Eintrag ist geschützt. Gib dein Master-Passwort ein, um fortzufahren.</string>
     <string name="unreadable_title">VaultCtrls Dateien konnten nicht geöffnet werden</string>
-    <string name="unreadable_body">VaultCtrl versiegelt seine Dateien mit einem Schlüssel in der sicheren Hardware dieses Telefons, und dieser Schlüssel ist nicht mehr nutzbar (zum Beispiel nach einer Wiederherstellung von einem anderen Telefon). Die Dateien werden beiseitegelegt, nicht gelöscht. Melde dich erneut an, um deinen Tresor herunterzuladen.</string>
+    <string name="unreadable_body">Die Dateien von VaultCtrl sind mit einem Schlüssel in der sicheren Hardware dieses Telefons versiegelt, und das Telefon kann diesen Schlüssel nicht mehr verwenden. Das kann nach einem Update des Telefons passieren. Es wurde nichts gelöscht, und VaultCtrl versucht es bei jedem Start erneut.\n\nDein Tresor liegt auf dem Server: Melde dich mit deinem Master-Passwort erneut an, um ihn herunterzuladen. Danach richtest du PIN und Fingerabdruck neu ein. Die alten Dateien bleiben getrennt auf dem Telefon.</string>
     <string name="security">Sicherheit</string>
     <string name="security_footer">Sperren entfernt die Schlüssel und alles Entschlüsselte aus dem Speicher. Die Offline-Kopie auf diesem Telefon bleibt verschlüsselt und mit einem Schlüssel aus der sicheren Hardware des Telefons versiegelt.</string>
     <string name="unlock_with_pin">Mit PIN entsperren</string>
@@ -522,4 +522,13 @@
     <string name="autofill_trust_browser">%1$s als Browser vertrauen</string>
     <string name="autofill_trust_browser_sub">Ab jetzt werden Logins für Websites angeboten</string>
     <string name="autofill_browser_gone">Die Signatur dieser App konnte nicht gelesen werden</string>
+    <string name="unreadable_busy_title">Das Telefon hat nicht geantwortet</string>
+    <string name="unreadable_busy_body">Die Dateien von VaultCtrl sind mit einem Schlüssel in der sicheren Hardware dieses Telefons versiegelt, und die hat gerade nicht geantwortet. Es wurde nichts geändert. VaultCtrl versucht es weiter; ein Neustart des Telefons kann helfen.</string>
+    <string name="unreadable_damaged_body">Die Datei von VaultCtrl mit deinem Konto ist beschädigt. Dein Tresor liegt auf dem Server: Melde dich mit deinem Master-Passwort erneut an, um ihn herunterzuladen. Danach richtest du PIN und Fingerabdruck neu ein. Die beschädigte Datei bleibt getrennt auf dem Telefon.</string>
+    <string name="unreadable_try">Erneut versuchen</string>
+    <string name="log_in_again">Erneut anmelden</string>
+    <string name="unlock_damaged">Die Datei mit deiner PIN und deinem Fingerabdruck lässt sich nicht öffnen. Entsperre mit deinem Master-Passwort und richte beides in den Einstellungen neu ein.</string>
+    <string name="copy_damaged">Die Offline-Kopie deines Tresors lässt sich nicht öffnen. Nach dem Entsperren lädt VaultCtrl sie neu herunter.</string>
+    <string name="pin_not_counted">VaultCtrl konnte falsche PINs gerade nicht mitzählen, deshalb wurde die PIN nicht geprüft. Verwende dein Master-Passwort.</string>
+    <string name="not_saved">Speichern auf diesem Telefon hat nicht geklappt. Was vorher gespeichert war, ist noch da.</string>
 </resources>

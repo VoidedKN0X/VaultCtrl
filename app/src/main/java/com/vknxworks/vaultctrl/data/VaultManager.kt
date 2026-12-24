@@ -28,7 +28,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -99,32 +102,83 @@ class VaultManager(
         "VaultCtrl on $n".take(60)
     }
 
+    private val _trouble = MutableStateFlow<Trouble?>(null)
+    /** Why the files can't be opened, in [State.UNREADABLE]. */
+    val trouble: StateFlow<Trouble?> = _trouble
+
+    private val _mayStartOver = MutableStateFlow(false)
+    /** Logging in again is offered: not while the phone only didn't answer, unless "Try again" didn't help. */
+    val mayStartOver: StateFlow<Boolean> = _mayStartOver
+
+    private val opening = Mutex()
+
+    init {
+        store.onNotSaved = { _messages.tryEmit(MSG_NOT_SAVED) }
+    }
+
     /** The first screen: the vault (unlocked by the never-lock key), the lock screen, or the login. */
     fun load() {
         scope.launch(Dispatchers.IO) {
-            if (!store.hasAccount()) {
-                _state.value = State.LOGGED_OUT
-                return@launch
+            store.sweep()
+            open()
+            // It may answer in a moment, or after longer. Asked further and further apart while the page is there.
+            for (pause in listOf(300L, 1_000L, 4_000L, 15_000L, 60_000L, 300_000L)) {
+                if (_state.value != State.UNREADABLE) break
+                delay(pause)
+                open()
             }
-            val account = store.loadAccount()
-            if (account == null) {
-                _state.value = State.UNREADABLE
-                return@launch
-            }
-            val s = Session.resume(account, store.loadTokens(), store.loadCache(), store, deviceName)
-            session = s
-            settingsRepo.loaded.let { while (!it.value) kotlinx.coroutines.delay(20) }
-            if (tryNeverLock(s)) unlocked(withSecret = false) else _state.value = State.LOCKED
         }
     }
 
-    /** The account files couldn't be opened: set them aside and start again with a login. */
-    fun startOver() {
-        scope.launch(Dispatchers.IO) {
-            store.setAsideUnreadable()
+    private suspend fun open() = opening.withLock {
+        if (_state.value != State.LOADING && _state.value != State.UNREADABLE) return@withLock
+        if (!store.hasAccount()) {
             _state.value = State.LOGGED_OUT
+            return@withLock
+        }
+        val why = store.trouble()
+        val account = if (why == null) store.loadAccount() else null
+        if (account == null) {
+            val shown = why ?: Trouble.BUSY
+            _trouble.value = shown
+            _mayStartOver.value = _mayStartOver.value || shown != Trouble.BUSY
+            _state.value = State.UNREADABLE
+            return@withLock
+        }
+        val copy = store.loadCache()
+        copyDamaged = copy.isEmpty() && store.damaged(VaultStore.CACHE)
+        val s = Session.resume(account, store.loadTokens(), copy, store, deviceName)
+        session = s
+        settingsRepo.loaded.let { while (!it.value) delay(20) }
+        _trouble.value = null
+        _mayStartOver.value = false
+        if (tryNeverLock(s)) unlocked(withSecret = false) else _state.value = State.LOCKED
+    }
+
+    /** "Try again" on the page that says the files can't be opened. */
+    fun tryAgain() {
+        scope.launch(Dispatchers.IO) {
+            open()
+            if (_state.value == State.UNREADABLE) _mayStartOver.value = true
         }
     }
+
+    /** Log in again because the files can't be opened: they are kept, under other names. */
+    fun startOver() {
+        scope.launch(Dispatchers.IO) {
+            val r = opening.withLock {
+                if (_state.value != State.UNREADABLE) return@launch
+                store.startOver().also { if (it == VaultStore.StartOver.LOG_IN) _state.value = State.LOGGED_OUT }
+            }
+            if (r != VaultStore.StartOver.LOG_IN) open()
+        }
+    }
+
+    /** The lock screen says so: these files are damaged, while the account itself opens. */
+    fun unlockDamaged(): Boolean = store.damaged(VaultStore.UNLOCK)
+
+    @Volatile var copyDamaged = false
+        private set
 
     // ---------------------------------------------------------------------------------------- unlocking
 
@@ -132,7 +186,7 @@ class VaultManager(
     private fun tryNeverLock(s: Session): Boolean {
         if (settings.vaultTimeout != -2L) return false
         val w = store.unlockState().autoWrapped.takeIf { it.isNotEmpty() } ?: return false
-        val b = UnlockKeys.neverLockOpen(w) ?: return false
+        val b = (UnlockKeys.neverLockOpen(w) as? UnlockKeys.NeverLock.Open)?.key ?: return false
         return try {
             s.unlockWithKey(SymKey.fromBytes(b))
             true
@@ -151,15 +205,12 @@ class VaultManager(
             if (withSecret) store.markSecretUsed(bootCount())
             val u = store.unlockState()
             if (settings.vaultTimeout == -2L) {
-                if (u.autoWrapped.isEmpty()) {
-                    val b = user.toBytes()
-                    UnlockKeys.neverLockWrap(b)?.let { w -> store.updateUnlock { it.copy(autoWrapped = w) } }
-                    b.fill(0)
-                }
+                keepNeverLock(u.autoWrapped, user)
             } else if (u.autoWrapped.isNotEmpty()) {
-                UnlockKeys.delete(UnlockKeys.NEVER_LOCK)
-                store.updateUnlock { it.copy(autoWrapped = "") }
+                if (store.updateUnlock { it.copy(autoWrapped = "") } != null) UnlockKeys.deleteNeverLock()
             }
+            // Its key is gone for good, and the vault was opened another way: turned off, as the lock screen said.
+            if (withSecret && fingerprintInvalid) disableFingerprint()
             // A PIN that only lives in memory comes back once the master password was used (Bitwarden keeps the PIN
             // itself encrypted with the user key for this).
             if (u.pinSet && store.pinProtected() == null && u.pinEncrypted.isNotEmpty()) {
@@ -173,7 +224,20 @@ class VaultManager(
         awayAt = 0L
         refreshVault()
         _state.value = State.UNLOCKED
-        if (settings.syncOnUnlock) sync(quiet = true)
+        if (settings.syncOnUnlock || copyDamaged) sync(quiet = true)
+    }
+
+    /** The copy of [user] for "Never" as timeout: made when there is none, moved to a new key, or made again when its key is gone. */
+    private fun keepNeverLock(wrapped: String, user: SymKey) {
+        val now = if (wrapped.isEmpty()) null else UnlockKeys.neverLockOpen(wrapped)
+        if (now is UnlockKeys.NeverLock.Open) now.key.fill(0)
+        if (now is UnlockKeys.NeverLock.Busy) return
+        if (now is UnlockKeys.NeverLock.Open && !UnlockKeys.neverLockIsOld(wrapped)) return
+        if (now is UnlockKeys.NeverLock.Dead && !UnlockKeys.neverLockIsOld(wrapped)) UnlockKeys.renewNeverLock()
+        val b = user.toBytes()
+        val w = UnlockKeys.neverLockWrap(b)
+        b.fill(0)
+        if (w != null && store.updateUnlock { it.copy(autoWrapped = w) } != null) UnlockKeys.deleteOldNeverLock()
     }
 
     /** Just logged in with the master password: open the vault and sync it. */
@@ -198,7 +262,7 @@ class VaultManager(
         }
     }
 
-    enum class UnlockError { WRONG, NO_ACCOUNT, UNSUPPORTED, PIN_LIMIT, PIN_UNAVAILABLE, BUSY }
+    enum class UnlockError { WRONG, NO_ACCOUNT, UNSUPPORTED, PIN_LIMIT, PIN_UNAVAILABLE, PIN_NOT_COUNTED, BUSY }
 
     sealed class PinResult {
         data object Ok : PinResult()
@@ -218,10 +282,12 @@ class VaultManager(
         if (!pinChecking.compareAndSet(false, true)) return PinResult.Refused(UnlockError.BUSY)
         try {
             return withContext(Dispatchers.Default) {
-                if (store.unlockState().pinFailures >= VaultStore.MAX_PIN_FAILURES) return@withContext PinResult.Refused(UnlockError.PIN_LIMIT)
+                // Tries that can't be read, or a try that can't be written down: no PIN is checked at all.
+                val known = store.unlockStateOrNull() ?: return@withContext PinResult.Refused(UnlockError.PIN_NOT_COUNTED)
+                if (known.pinFailures >= VaultStore.MAX_PIN_FAILURES) return@withContext PinResult.Refused(UnlockError.PIN_LIMIT)
                 val s = session ?: return@withContext PinResult.Refused(UnlockError.NO_ACCOUNT)
                 val wrapped = store.pinProtected() ?: return@withContext PinResult.Refused(UnlockError.PIN_UNAVAILABLE)
-                val counted = store.updateUnlock { it.copy(pinFailures = it.pinFailures + 1) }
+                val counted = store.updateUnlock { it.copy(pinFailures = it.pinFailures + 1) } ?: return@withContext PinResult.Refused(UnlockError.PIN_NOT_COUNTED)
                 try {
                     s.unlockWithKey(pinUnlock(pin, s.account(), wrapped))
                     unlocked(withSecret = true)
@@ -240,11 +306,14 @@ class VaultManager(
 
     fun fingerprintSet(): Boolean = store.unlockState().bioWrapped.isNotEmpty()
 
-    /** A cipher for the unlock prompt; an added fingerprint turns fingerprint unlock off. */
+    /** A fingerprint was added: the key can't come back. */
+    @Volatile private var fingerprintInvalid = false
+
+    /** A cipher for the unlock prompt. Nothing is deleted here; after an added fingerprint, the next unlock with the master password or PIN turns fingerprint unlock off. */
     fun biometricUnlockCipher(): UnlockKeys.Unwrap {
         val w = store.unlockState().bioWrapped
         val r = UnlockKeys.biometricUnlockCipher(w)
-        if (r is UnlockKeys.Unwrap.Invalidated) disableFingerprint()
+        if (r is UnlockKeys.Unwrap.Invalidated) fingerprintInvalid = true
         return r
     }
 
@@ -274,7 +343,6 @@ class VaultManager(
         try {
             val wrapped = pinProtect(pin, s.account(), user)
             store.setPinProtected(wrapped, persistent, pin.length, enc(pin, user))
-            true
         } catch (e: Exception) {
             false
         } finally {
@@ -290,7 +358,8 @@ class VaultManager(
         val b = user.toBytes()
         try {
             val w = UnlockKeys.biometricWrap(cipher, b) ?: return false
-            store.updateUnlock { it.copy(bioWrapped = w) }
+            store.updateUnlock(renew = true) { it.copy(bioWrapped = w) } ?: return false
+            fingerprintInvalid = false
             store.markSecretUsed(bootCount())
             return true
         } finally {
@@ -300,8 +369,9 @@ class VaultManager(
     }
 
     fun disableFingerprint() {
+        if (store.updateUnlock { it.copy(bioWrapped = "") } == null) return
         UnlockKeys.delete(UnlockKeys.BIOMETRIC)
-        store.updateUnlock { it.copy(bioWrapped = "") }
+        fingerprintInvalid = false
     }
 
     /** The vault timeout changed: make (or remove) the never-lock copy of the key now. */
@@ -309,13 +379,10 @@ class VaultManager(
         scope.launch(Dispatchers.Default) {
             if (secs == -2L) {
                 val user = session?.userKey() ?: return@launch
-                val b = user.toBytes()
-                UnlockKeys.neverLockWrap(b)?.let { w -> store.updateUnlock { it.copy(autoWrapped = w) } }
-                b.fill(0)
+                keepNeverLock(store.unlockState().autoWrapped, user)
                 user.wipe()
-            } else {
-                UnlockKeys.delete(UnlockKeys.NEVER_LOCK)
-                store.updateUnlock { it.copy(autoWrapped = "") }
+            } else if (store.updateUnlock { it.copy(autoWrapped = "") } != null) {
+                UnlockKeys.deleteNeverLock()
             }
         }
     }
@@ -347,7 +414,7 @@ class VaultManager(
         scope.launch(Dispatchers.IO) {
             store.forgetAll()
             UnlockKeys.delete(UnlockKeys.BIOMETRIC)
-            UnlockKeys.delete(UnlockKeys.NEVER_LOCK)
+            UnlockKeys.deleteNeverLock()
         }
         _state.value = State.LOGGED_OUT
         _lockCount.value++
@@ -418,6 +485,7 @@ class VaultManager(
         scope.launch(Dispatchers.IO) {
             try {
                 s.sync()
+                copyDamaged = false
                 refreshVault()
                 if (!quiet) _messages.tryEmit(MSG_SYNCED)
             } catch (e: OfflineException) {
@@ -479,5 +547,6 @@ class VaultManager(
         const val MSG_SYNCED = "synced"
         const val MSG_OFFLINE = "offline"
         const val MSG_SESSION_ENDED = "session-ended"
+        const val MSG_NOT_SAVED = "not-saved"
     }
 }

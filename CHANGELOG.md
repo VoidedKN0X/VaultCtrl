@@ -4,6 +4,23 @@ What changed in each VaultCtrl release. Every release on the [Releases page](htt
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.1.5 (2026-12-24)
+
+Not checked on a phone yet.
+
+### Fixed
+- **Files the phone can't open for a moment are never taken for empty.** VaultCtrl seals what it keeps on the phone with a key in the secure hardware. If that didn't answer, or the key stopped working after a phone update, VaultCtrl could write a nearly empty state over the one with your PIN and fingerprint. Now nothing is written over: VaultCtrl says whether the phone didn't answer, the key is gone or a file is damaged, and it keeps trying.
+- **When the key is really gone,** you log in again and your vault comes back from the server. You set the PIN and fingerprint again. The old files stay on the phone, set aside, and an earlier set stays too.
+- **A wrong PIN always counts.** When VaultCtrl can't read or write the number of wrong tries, it doesn't check the PIN and asks for the master password.
+- A save that fails halfway no longer costs the last good copy of the file.
+- With "Never" as vault timeout, a key that stopped working is made again after you unlock with the master password.
+- **Turning the phone keeps the page you were on,** with what you typed. It started again when the phone was turned on its side or back.
+- **What you're typing in an item stays** when a launcher shortcut opens search, the generator or another new item. "New item" did nothing while an item was open.
+
+### Security
+- The key that seals VaultCtrl's files, and the one for "Never" as vault timeout, are no longer made in the separate security chip but in the phone's ordinary secure hardware, and the old ones move over by themselves. Keys in that chip can stop working after a phone update. This gives up some protection: someone who has the phone and can break into its ordinary secure hardware, but not into that chip, could take the key out and open the files. A PIN that also works after a restart, and "Never" as vault timeout, then depend on that key; the vault without them still needs your master password. The fingerprint's key never was in that chip.
+- The files' key is now kept twice, with two separate keys, and either one opens it. An old one is only replaced after the new one was read back and opened.
+
 ## v0.1.4 (2026-12-23)
 
 Checked before this release was published, with test builds on a Samsung Galaxy S9 and a stand-in server with a made-up vault: updating from 0.1.3 with a PIN set keeps the account and the vault; unlocking with the PIN and with the master password after the update; opening a login, leaving the app and coming back; going back to the top on Vault and Generator (Send had too little to scroll). Not tried: fingerprint unlock, because that phone has no screen lock, and a real server.

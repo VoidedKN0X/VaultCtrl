@@ -25,7 +25,7 @@ class AppContainer(val context: Context) {
     /** The key VaultCtrl's files are sealed with at rest, wrapped by a Keystore key. Asked for off the main thread. */
     private val dataKeys = DataKeyStore(context.filesDir, KeystoreWrapper("vaultctrl_data_at_rest"))
 
-    val store = VaultStore(context, dataKeys)
+    val store = VaultStore(context.filesDir, dataKeys)
 
     val clipboard = Clipboard(context)
 

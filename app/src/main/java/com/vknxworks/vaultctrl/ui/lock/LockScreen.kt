@@ -87,6 +87,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vknxworks.vaultctrl.R
 import com.vknxworks.vaultctrl.container
+import com.vknxworks.vaultctrl.data.Trouble
 import com.vknxworks.vaultctrl.data.VaultManager
 import com.vknxworks.vaultctrl.data.crypto.UnlockKeys
 import com.vknxworks.vaultctrl.ui.common.plural
@@ -197,6 +198,8 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
     var message by remember(lockCount) {
         mutableStateOf<Pair<String, Boolean>?>(
             when {
+                vm.unlockDamaged() -> context.getString(R.string.unlock_damaged) to true
+                vm.copyDamaged -> context.getString(R.string.copy_damaged) to false
                 !vm.store.pinAvailable() && u.pinSet && u.pinFailures >= 5 -> context.getString(R.string.too_many_pins) to false
                 !vm.store.pinAvailable() && u.pinSet -> context.getString(R.string.pin_after_restart) to false
                 u.bioWrapped.isNotEmpty() && !vm.fingerprintAllowed() && !vm.store.pinAvailable() -> context.getString(R.string.fingerprint_needs_password) to false
@@ -274,7 +277,13 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
                     wrongShake()
                 }
                 is VaultManager.PinResult.Refused -> if (r.why != VaultManager.UnlockError.BUSY) {
-                    message = context.getString(if (r.why == VaultManager.UnlockError.PIN_LIMIT) R.string.too_many_pins else R.string.use_your_master_password) to true
+                    message = context.getString(
+                        when (r.why) {
+                            VaultManager.UnlockError.PIN_LIMIT -> R.string.too_many_pins
+                            VaultManager.UnlockError.PIN_NOT_COUNTED -> R.string.pin_not_counted
+                            else -> R.string.use_your_master_password
+                        },
+                    ) to true
                     usePin = false
                 }
             }
@@ -504,19 +513,32 @@ private fun DigitKey(label: String, enabled: Boolean, modifier: Modifier = Modif
     PadKey(enabled, onClick, CtrlColors.Surface, CtrlColors.Outline, null, modifier) { Text(label, style = CtrlType.Key, color = CtrlColors.Text) }
 }
 
-/** The account files couldn't be opened (the Keystore key is gone, e.g. on a phone restored from another one). */
+/** The account's files are there and can't be opened: says why, tries again, and lets you log in again. */
 @Composable
 fun UnreadableScreen() {
-    val c = LocalContext.current.container
+    val vm = LocalContext.current.container.vault
+    val why by vm.trouble.collectAsStateWithLifecycle()
+    val mayStartOver by vm.mayStartOver.collectAsStateWithLifecycle()
     Surface(Modifier.fillMaxSize().pulseBackground(), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
-        MessageView(
-            Icons.Outlined.Warning,
-            stringResource(R.string.unreadable_title),
-            stringResource(R.string.unreadable_body),
-            Modifier.systemBarsPadding(),
-            actionLabel = stringResource(R.string.log_in),
-            onAction = { c.vault.startOver() },
-        )
+        Column(Modifier.fillMaxSize().systemBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            MessageView(
+                Icons.Outlined.Warning,
+                stringResource(if (why == Trouble.BUSY) R.string.unreadable_busy_title else R.string.unreadable_title),
+                stringResource(
+                    when (why) {
+                        Trouble.BUSY -> R.string.unreadable_busy_body
+                        Trouble.DAMAGED -> R.string.unreadable_damaged_body
+                        else -> R.string.unreadable_body
+                    },
+                ),
+                Modifier.weight(1f),
+                actionLabel = stringResource(R.string.unreadable_try),
+                onAction = { vm.tryAgain() },
+            )
+            if (mayStartOver) {
+                TextButton(onClick = { vm.startOver() }, modifier = Modifier.padding(bottom = 16.dp)) { Text(stringResource(R.string.log_in_again), color = CtrlColors.Muted) }
+            }
+        }
     }
 }
 

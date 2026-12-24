@@ -87,6 +87,7 @@ fun VaultScreen() {
                 VaultManager.MSG_SYNCED -> toast(context, R.string.vault_synced)
                 VaultManager.MSG_OFFLINE -> toast(context, context.getString(R.string.couldnt_sync, context.getString(R.string.err_unreachable)))
                 VaultManager.MSG_SESSION_ENDED -> toast(context, R.string.err_session_ended)
+                VaultManager.MSG_NOT_SAVED -> toast(context, R.string.not_saved)
                 else -> toast(context, context.getString(R.string.couldnt_sync, errorText(context, Exception(m))))
             }
         }

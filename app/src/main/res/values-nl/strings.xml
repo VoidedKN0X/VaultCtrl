@@ -452,7 +452,7 @@
     <string name="confirm_its_you">Bevestig dat jij het bent</string>
     <string name="reprompt_body">Dit item is beschermd. Vul je hoofdwachtwoord in om verder te gaan.</string>
     <string name="unreadable_title">Kon de bestanden van VaultCtrl niet openen</string>
-    <string name="unreadable_body">VaultCtrl verzegelt zijn bestanden met een sleutel in de beveiligde hardware van deze telefoon, en die sleutel is niet meer bruikbaar (bijvoorbeeld na het terugzetten van de telefoon vanaf een andere). De bestanden worden opzij gezet, niet verwijderd. Log opnieuw in om je kluis te downloaden.</string>
+    <string name="unreadable_body">De bestanden van VaultCtrl zijn verzegeld met een sleutel in de beveiligde hardware van deze telefoon, en de telefoon kan die sleutel niet meer gebruiken. Dat kan na een update van de telefoon gebeuren. Er is niets verwijderd, en VaultCtrl probeert het bij elke start opnieuw.\n\nJe kluis staat op de server: log opnieuw in met je hoofdwachtwoord om hem te downloaden. Daarna stel je de pincode en vingerafdruk opnieuw in. De oude bestanden blijven apart op de telefoon staan.</string>
     <string name="security">Beveiliging</string>
     <string name="security_footer">Vergrendelen haalt de sleutels en alles wat ontsleuteld is uit het geheugen. De offline kopie op deze telefoon blijft versleuteld, en verzegeld met een sleutel uit de beveiligde hardware van de telefoon.</string>
     <string name="unlock_with_pin">Ontgrendelen met pincode</string>
@@ -518,4 +518,13 @@
     <string name="autofill_trust_browser">%1$s vertrouwen als browser</string>
     <string name="autofill_trust_browser_sub">Vanaf nu worden logins voor websites aangeboden</string>
     <string name="autofill_browser_gone">Kon de handtekening van deze app niet lezen</string>
+    <string name="unreadable_busy_title">De telefoon gaf geen antwoord</string>
+    <string name="unreadable_busy_body">De bestanden van VaultCtrl zijn verzegeld met een sleutel in de beveiligde hardware van deze telefoon, en die gaf net geen antwoord. Er is niets veranderd. VaultCtrl blijft het proberen; de telefoon opnieuw starten kan helpen.</string>
+    <string name="unreadable_damaged_body">Het bestand van VaultCtrl met je account is beschadigd. Je kluis staat op de server: log opnieuw in met je hoofdwachtwoord om hem te downloaden. Daarna stel je de pincode en vingerafdruk opnieuw in. Het beschadigde bestand blijft apart op de telefoon staan.</string>
+    <string name="unreadable_try">Opnieuw proberen</string>
+    <string name="log_in_again">Opnieuw inloggen</string>
+    <string name="unlock_damaged">Het bestand met je pincode en vingerafdruk kan niet worden geopend. Ontgrendel met je hoofdwachtwoord en stel ze daarna opnieuw in bij Instellingen.</string>
+    <string name="copy_damaged">De offline kopie van je kluis kan niet worden geopend. Na het ontgrendelen downloadt VaultCtrl hem opnieuw.</string>
+    <string name="pin_not_counted">VaultCtrl kon verkeerde pincodes net niet bijhouden, dus de pincode is niet gecontroleerd. Gebruik je hoofdwachtwoord.</string>
+    <string name="not_saved">Opslaan op deze telefoon is niet gelukt. Wat eerder is opgeslagen, staat er nog.</string>
 </resources>

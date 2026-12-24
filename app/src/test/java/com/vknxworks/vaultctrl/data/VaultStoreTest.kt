@@ -1,0 +1,208 @@
+package com.vknxworks.vaultctrl.data
+
+import com.vknxworks.vaultctrl.data.bw.Account
+import com.vknxworks.vaultctrl.data.bw.Kdf
+import com.vknxworks.vaultctrl.data.bw.Tokens
+import com.vknxworks.vaultctrl.data.crypto.DataKeyStore
+import com.vknxworks.vaultctrl.data.crypto.KeyWrapper
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/** What VaultCtrl keeps on the phone: not readable never means empty, and nothing that can't be read is written over. */
+class VaultStoreTest {
+    private class Busy : Exception()
+
+    private class Hardware : KeyWrapper {
+        var made = 0
+        val dead = HashSet<Int>()
+        var busy = false
+        override fun wrap(plain: ByteArray): ByteArray {
+            if (busy) throw Busy()
+            return byteArrayOf('N'.code.toByte(), (++made).toByte()) + plain.reversedArray()
+        }
+        override fun unwrap(wrapped: ByteArray): ByteArray {
+            if (busy) throw Busy()
+            check(wrapped[1].toInt() !in dead)
+            return wrapped.drop(2).reversed().toByteArray()
+        }
+        override fun isBusy(error: Throwable) = error is Busy
+    }
+
+    @get:Rule
+    val folder = TemporaryFolder()
+    private val hw = Hardware()
+    private var now = 1_000_000L
+    private var notSaved = 0
+
+    /** A new start of the app. */
+    private fun start() = VaultStore(folder.root, DataKeyStore(folder.root, hw) { now += 5_000; now }) { now }.also { it.onNotSaved = { notSaved++ } }
+
+    private val account = Account(email = "alex@example.test", protectedKey = "2.made-up")
+    private fun VaultStore.fill() {
+        saveAccount(account)
+        saveTokens(Tokens())
+        saveCache(buildJsonObject { put("ciphers", JsonPrimitive("made up")) })
+        assertTrue(setPinProtected("wrapped-by-pin", persistent = true, length = 6, pinEncrypted = "x"))
+        rememberKdf("one", Kdf.Pbkdf2(600_000))
+        repeat(3) { assertNotNull(updateUnlock { it.copy(pinFailures = it.pinFailures + 1) }) }
+    }
+
+    private fun disk() = folder.root.walkTopDown().filter { it.isFile }.associate { it.relativeTo(folder.root).path to it.readBytes().toList() }
+    private fun killKeys() { hw.dead += 1..hw.made }
+
+    @Test
+    fun nothingChangesWhileThePhoneDoesNotAnswer() {
+        start().fill()
+        val before = disk()
+        hw.busy = true
+        val s = start()
+        assertEquals(Trouble.BUSY, s.trouble())
+        assertNull(s.unlockStateOrNull())
+        assertNull(s.updateUnlock { it.copy(pinFailures = 0) })
+        assertNull(s.updateUnlock(renew = true) { it.copy(pinFailures = 0) })
+        assertFalse(s.setPinProtected("other", persistent = false, length = 4, pinEncrypted = ""))
+        assertFalse(s.pinAvailable())
+        s.markSecretUsed(1)
+        s.saveAccount(account.copy(email = "other@example.test"))
+        s.saveTokens(Tokens())
+        s.saveCache(buildJsonObject { })
+        s.rememberKdf("two", Kdf.Pbkdf2(1))
+        s.confirmBrowser("a", "b")
+        try { s.rememberedKdf("one"); fail("the comparison was skipped") } catch (e: StorageBusyException) { }
+        assertEquals(before, disk())
+        assertTrue(notSaved > 0)
+        hw.busy = false
+        val later = start()
+        assertNull(later.trouble())
+        assertEquals(3, later.unlockState().pinFailures)
+        assertEquals("wrapped-by-pin", later.pinProtected())
+        assertEquals(account, later.loadAccount())
+        assertNotNull(later.rememberedKdf("one"))
+    }
+
+    @Test
+    fun aLostKeyLeavesEverythingAndItComesBack() {
+        start().fill()
+        val before = disk()
+        killKeys()
+        val s = start()
+        assertEquals(Trouble.LOST, s.trouble())
+        assertNull(s.updateUnlock { it.copy(pinFailures = 0) })
+        assertEquals(before, disk())
+        hw.dead.clear()
+        assertNull(start().trouble())
+        assertEquals(3, start().unlockState().pinFailures)
+    }
+
+    @Test
+    fun loggingInAgainKeepsTheOldFilesAndWorks() {
+        start().fill()
+        val old = disk()
+        killKeys()
+        val s = start()
+        assertEquals(VaultStore.StartOver.LOG_IN, s.startOver())
+        assertFalse(s.hasAccount())
+        // Every old file is still there, under another name, byte for byte.
+        val after = disk()
+        for ((name, bytes) in old) assertTrue(name, after.any { (n, b) -> n.startsWith("$name.unreadable-") && b == bytes })
+        s.fill()
+        assertEquals(account, start().loadAccount())
+        // Lost again: the first ones stay as well.
+        killKeys()
+        assertEquals(VaultStore.StartOver.LOG_IN, start().startOver())
+        assertEquals(2, File(folder.root, "vault").list()!!.count { it.startsWith("account.bin.unreadable-") })
+        for ((name, bytes) in old) assertTrue(name, disk().any { (n, b) -> n.startsWith("$name.unreadable-") && b == bytes })
+    }
+
+    /** The key answers just when you chose to log in again: nothing is set aside, the vault simply opens. */
+    @Test
+    fun loggingInAgainIsNotNeededWhenTheKeyAnswers() {
+        start().fill()
+        killKeys()
+        val s = start()
+        assertEquals(Trouble.LOST, s.trouble())
+        hw.dead.clear()
+        val before = disk().keys
+        assertEquals(VaultStore.StartOver.OPENS_AFTER_ALL, s.startOver())
+        assertEquals(before, disk().keys)
+        assertEquals(3, s.unlockState().pinFailures)
+    }
+
+    /** The app ends halfway through setting aside, or the phone doesn't answer then: it asks again, nothing is gone. */
+    @Test
+    fun halfwayThroughLoggingInAgain() {
+        start().fill()
+        val old = disk()
+        killKeys()
+        hw.busy = true
+        assertEquals(VaultStore.StartOver.FAILED, start().startOver())
+        hw.busy = false
+        assertEquals(Trouble.LOST, start().trouble())
+        val values = disk().values.toList()
+        for ((name, bytes) in old) assertTrue(name, bytes in values)
+        // Its key works again after all.
+        hw.dead.clear()
+        val s = start()
+        assertNull(s.trouble())
+        assertEquals(account, s.loadAccount())
+        assertEquals(3, s.unlockState().pinFailures)
+    }
+
+    @Test
+    fun aDamagedUnlockFileGivesNoFreshTries() {
+        start().fill()
+        val f = File(folder.root, "vault/unlock.bin")
+        val bytes = f.readBytes().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
+        f.writeBytes(bytes)
+        val s = start()
+        assertNull(s.trouble())
+        assertTrue(s.damaged(VaultStore.UNLOCK))
+        assertNull(s.unlockStateOrNull())
+        assertFalse(s.pinAvailable())
+        assertNull(s.updateUnlock { it.copy(pinFailures = it.pinFailures + 1) })
+        assertTrue(f.readBytes().contentEquals(bytes))
+        // Only the master password begins a new one; the damaged one is kept.
+        s.markSecretUsed(1)
+        assertEquals(false, s.unlockStateOrNull()?.pinSet)
+        assertTrue(File(folder.root, "vault").listFiles()!!.any { it.name.startsWith("unlock.bin.unreadable-") && it.readBytes().contentEquals(bytes) })
+    }
+
+    @Test
+    fun aDamagedAccountIsNotALostKey() {
+        start().fill()
+        File(folder.root, "vault/account.bin").writeBytes("nonsense".toByteArray())
+        assertEquals(Trouble.DAMAGED, start().trouble())
+    }
+
+    @Test
+    fun loggingOutLeavesNothingOfTheAccount() {
+        val s = start()
+        s.fill()
+        s.forgetAll()
+        assertFalse(s.hasAccount())
+        assertEquals(setOf("kdf.bin"), File(folder.root, "vault").list()!!.toSet())
+        // Ended halfway: finished at the next start.
+        File(folder.root, "vault/account.bin.gone").writeText("rest")
+        start().sweep()
+        assertEquals(setOf("kdf.bin"), File(folder.root, "vault").list()!!.toSet())
+    }
+
+    @Test
+    fun nothingReadableIsOnTheDisk() {
+        start().fill()
+        for ((name, bytes) in disk()) {
+            val text = String(bytes.toByteArray(), Charsets.ISO_8859_1)
+            for (secret in listOf("alex@example.test", "made up", "wrapped-by-pin")) assertFalse("$name: $secret", secret in text)
+        }
+    }
+}

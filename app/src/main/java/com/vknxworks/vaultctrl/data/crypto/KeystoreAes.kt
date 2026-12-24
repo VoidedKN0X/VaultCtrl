@@ -10,10 +10,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * AES-256-GCM keys that live in the Android Keystore and can't be exported. A new key is made in
- * StrongBox (the phone's separate security chip) when there is one and it handles AES-GCM, and in the
- * normal Keystore otherwise. A key that already exists is kept as it is, so nothing saved has to be
- * encrypted again. The key handle is looked up once and kept in memory (the key itself never leaves
+ * AES-256-GCM keys that live in the Android Keystore and can't be exported. New keys are made in the phone's ordinary
+ * secure hardware, not in the separate security chip (StrongBox): keys there can stop working after a system update.
+ * The key handle is looked up once and kept in memory (the key itself never leaves
  * the Keystore), so the Keystore isn't opened again every time it's used.
  */
 object KeystoreAes {
@@ -45,35 +44,18 @@ object KeystoreAes {
     private fun loadOrCreate(alias: String): SecretKey {
         val ks = KeyStore.getInstance(PROVIDER).apply { load(null) }
         (ks.getKey(alias, null) as? SecretKey)?.let { return it }
-        // StrongBox first. Phones without it throw StrongBoxUnavailableException; a chip that makes the
-        // key but can't use it for AES-GCM is caught by the test below, and the key is made again without it.
-        val strong = runCatching { generate(alias, strongBox = true) }.getOrNull()
-        if (strong != null) {
-            if (works(strong)) return strong
-            runCatching { ks.deleteEntry(alias) }
-        }
-        return generate(alias, strongBox = false)
+        return generate(alias)
     }
 
-    private fun generate(alias: String, strongBox: Boolean): SecretKey {
+    private fun generate(alias: String): SecretKey {
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
         gen.init(
             KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
-                .setIsStrongBoxBacked(strongBox)
                 .build(),
         )
         return gen.generateKey()
     }
-
-    /** Encrypts and decrypts a few test bytes with [key]. */
-    private fun works(key: SecretKey): Boolean = runCatching {
-        val probe = byteArrayOf(0x43, 0x74, 0x72, 0x6c)
-        val enc = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
-        val sealed = enc.doFinal(probe)
-        val dec = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, enc.iv)) }
-        dec.doFinal(sealed).contentEquals(probe)
-    }.getOrDefault(false)
 }

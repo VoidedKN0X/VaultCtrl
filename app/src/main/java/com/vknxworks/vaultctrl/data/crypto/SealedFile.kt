@@ -91,12 +91,8 @@ object SealedFile {
      */
     fun writeAtomic(target: File, tmp: File, bytes: ByteArray) {
         writeSynced(tmp, bytes)
-        if (!tmp.renameTo(target)) {
-            // Only for a file system that can't rename over an existing file (Android's can). If the app
-            // dies between these two lines, [tmp] still holds the newest copy.
-            target.delete()
-            if (!tmp.renameTo(target)) throw IOException("can't replace ${target.name}")
-        }
+        // If that fails, [target] stays: a save that didn't work must not cost the last good file.
+        if (!tmp.renameTo(target)) throw IOException("can't replace ${target.name}")
     }
 
     private fun writeSynced(file: File, bytes: ByteArray) {

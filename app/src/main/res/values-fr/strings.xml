@@ -456,7 +456,7 @@
     <string name="confirm_its_you">Confirmez que c\'est vous</string>
     <string name="reprompt_body">Cet élément est protégé. Saisissez votre mot de passe principal pour continuer.</string>
     <string name="unreadable_title">Impossible d\'ouvrir les fichiers de VaultCtrl</string>
-    <string name="unreadable_body">VaultCtrl scelle ses fichiers avec une clé gardée dans le matériel sécurisé de ce téléphone, et cette clé n\'est plus utilisable (par exemple après une restauration depuis un autre téléphone). Les fichiers sont mis de côté, pas supprimés. Connectez-vous à nouveau pour télécharger votre coffre.</string>
+    <string name="unreadable_body">Les fichiers de VaultCtrl sont scellés avec une clé dans le matériel sécurisé de ce téléphone, et le téléphone ne peut plus utiliser cette clé. Cela peut arriver après une mise à jour du téléphone. Rien n\'a été supprimé, et VaultCtrl réessaie à chaque démarrage.\n\nVotre coffre est sur le serveur : reconnectez-vous avec votre mot de passe principal pour le télécharger. Vous configurerez ensuite de nouveau le code PIN et l\'empreinte. Les anciens fichiers restent à part sur le téléphone.</string>
     <string name="security">Sécurité</string>
     <string name="security_footer">Le verrouillage retire de la mémoire les clés et tout ce qui a été déchiffré. La copie hors ligne sur ce téléphone reste chiffrée, et scellée avec une clé du matériel sécurisé du téléphone.</string>
     <string name="unlock_with_pin">Déverrouiller avec un code PIN</string>
@@ -522,4 +522,13 @@
     <string name="autofill_trust_browser">Faire confiance à %1$s comme navigateur</string>
     <string name="autofill_trust_browser_sub">Ses identifiants de sites web seront proposés désormais</string>
     <string name="autofill_browser_gone">Impossible de lire la signature de cette application</string>
+    <string name="unreadable_busy_title">Le téléphone n\'a pas répondu</string>
+    <string name="unreadable_busy_body">Les fichiers de VaultCtrl sont scellés avec une clé dans le matériel sécurisé de ce téléphone, et celui-ci n\'a pas répondu à l\'instant. Rien n\'a changé. VaultCtrl continue d\'essayer ; redémarrer le téléphone peut aider.</string>
+    <string name="unreadable_damaged_body">Le fichier de VaultCtrl contenant votre compte est endommagé. Votre coffre est sur le serveur : reconnectez-vous avec votre mot de passe principal pour le télécharger. Vous configurerez ensuite de nouveau le code PIN et l\'empreinte. Le fichier endommagé reste à part sur le téléphone.</string>
+    <string name="unreadable_try">Réessayer</string>
+    <string name="log_in_again">Se reconnecter</string>
+    <string name="unlock_damaged">Le fichier contenant votre code PIN et votre empreinte ne peut pas être ouvert. Déverrouillez avec votre mot de passe principal, puis configurez-les de nouveau dans les paramètres.</string>
+    <string name="copy_damaged">La copie hors ligne de votre coffre ne peut pas être ouverte. Après le déverrouillage, VaultCtrl la télécharge de nouveau.</string>
+    <string name="pin_not_counted">VaultCtrl n\'a pas pu compter les codes PIN erronés à l\'instant, le code n\'a donc pas été vérifié. Utilisez votre mot de passe principal.</string>
+    <string name="not_saved">Impossible d\'enregistrer sur ce téléphone. Ce qui était enregistré avant est toujours là.</string>
 </resources>

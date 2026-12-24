@@ -1,6 +1,5 @@
 package com.vknxworks.vaultctrl.data
 
-import android.content.Context
 import android.os.SystemClock
 import com.vknxworks.vaultctrl.data.bw.Account
 import com.vknxworks.vaultctrl.data.bw.BwJson
@@ -9,7 +8,6 @@ import com.vknxworks.vaultctrl.data.bw.KdfGuard
 import com.vknxworks.vaultctrl.data.bw.Store
 import com.vknxworks.vaultctrl.data.bw.Tokens
 import com.vknxworks.vaultctrl.data.crypto.DataKeyStore
-import com.vknxworks.vaultctrl.data.crypto.SealedFile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -29,53 +27,67 @@ import java.io.File
  *   with "Never" as timeout, by the never-lock key; and the wrong-PIN count.
  *
  * A copy of these files off the phone opens nothing (the Keystore key can't leave it), and the vault inside needs the
- * master password (or PIN, fingerprint) on top. A sealed file that can't be opened is set aside, never overwritten.
- * Only sealed files are ever read: a plain file in its place is ignored.
+ * master password (or PIN, fingerprint) on top. What can't be opened is never taken for empty, never overwritten and
+ * never deleted ([VaultFiles]). Every change to the vault goes to the server first, so nothing here exists nowhere else
+ * except the PIN and the fingerprint's copy of the key, which are set up again after a login.
  */
-class VaultStore(context: Context, private val dataKeys: DataKeyStore) : Store {
-    private val dir = File(context.filesDir, "vault").apply { mkdirs() }
+class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -> Long = { SystemClock.elapsedRealtime() }) : Store {
+    private val dir = File(filesDir, "vault").apply { mkdirs() }
+    private val files = VaultFiles(dir, filesDir, dataKeys)
     private val lock = Any()
 
-    private fun file(name: String) = File(dir, name)
+    /** Told when something couldn't be saved. What was there before is still there. */
+    @Volatile var onNotSaved: () -> Unit = {}
 
-    /** The data key, or null when the Keystore can't give it (the files then stay as they are). Slow the first time. */
-    private fun key(create: Boolean): ByteArray? = dataKeys.get(create)
+    private inline fun <T> decode(b: ByteArray, block: (String) -> T?): T? = runCatching { block(b.toString(Charsets.UTF_8)) }.getOrNull()
 
-    private fun save(name: String, plain: ByteArray): Boolean = synchronized(lock) {
-        val k = key(create = true) ?: return false
-        val f = file(name)
-        // Never overwrite a sealed file this key can't open: it belongs to a key that's gone, keep it aside.
-        if (f.exists() && SealedFile.isSealed(f) && runCatching { SealedFile.open(k, f.readBytes()) }.isFailure) setAside(f)
-        val sealed = SealedFile.sealChecked(k, plain) ?: return false
-        return runCatching { SealedFile.writeAtomic(f, File(dir, "$name.tmp"), sealed) }.isSuccess
+    private fun account(b: ByteArray) = decode(b) { BwJson.decodeFromString(Account.serializer(), it) }
+    private fun tokens(b: ByteArray) = decode(b) { BwJson.decodeFromString(Tokens.serializer(), it) }
+    private fun cache(b: ByteArray) = decode(b) { BwJson.parseToJsonElement(it) as? JsonObject }
+    private fun unlock(b: ByteArray) = decode(b) { BwJson.decodeFromString(UnlockState.serializer(), it) }
+    private fun map(b: ByteArray) = decode(b) { BwJson.decodeFromString(MapSerializer(String.serializer(), String.serializer()), it) }
+
+    /** Whether what came out of [name] is what belongs there. */
+    private fun check(name: String): (ByteArray) -> Boolean = { b ->
+        when (name) {
+            ACCOUNT -> account(b)
+            TOKENS -> tokens(b)
+            CACHE -> cache(b)
+            UNLOCK -> unlock(b)
+            else -> map(b)
+        } != null
     }
 
-    private fun load(name: String): ByteArray? = synchronized(lock) {
-        val f = file(name)
-        if (!f.exists()) return null
-        val bytes = runCatching { f.readBytes() }.getOrNull() ?: return null
-        if (!SealedFile.isSealed(bytes)) return null
-        val k = key(create = false) ?: return null
-        return runCatching { SealedFile.open(k, bytes) }.getOrNull()
+    private fun read(name: String): Reading = files.read(name, check(name))
+
+    private fun save(name: String, plain: ByteArray): Boolean = synchronized(lock) { files.write(name, plain, check(name)) }.also { if (!it) onNotSaved() }
+
+    private fun load(name: String): ByteArray? = (read(name) as? Reading.Open)?.plain
+
+    fun hasAccount(): Boolean = files.file(ACCOUNT).exists()
+
+    /** The account, or null when there is none or it can't be opened ([trouble] tells which). */
+    fun loadAccount(): Account? = load(ACCOUNT)?.let { b -> account(b).also { b.fill(0) } }
+
+    /**
+     * Why the account's files can't be opened, or null when they can. Asks the secure storage again. Tokens, the offline
+     * copy or the unlock state being damaged isn't in the way of unlocking ([damaged]); not answering is, for each of them.
+     */
+    fun trouble(): Trouble? {
+        files.askAgain()
+        val r = read(ACCOUNT)
+        if (r is Reading.Open) r.plain.fill(0)
+        // With the key there, only the disk itself can still be in the way of the others.
+        if (r !is Reading.Shut) return if (ALL.all(files::answers)) null else Trouble.BUSY
+        return r.why
     }
 
-    private fun setAside(f: File) {
-        val aside = File(dir, f.name + ".unreadable")
-        aside.delete()
-        f.renameTo(aside)
-    }
+    /** [name] is there and can't be opened. */
+    fun damaged(name: String): Boolean = read(name).let { if (it is Reading.Open) it.plain.fill(0); it is Reading.Shut }
 
-    fun hasAccount(): Boolean = file(ACCOUNT).exists()
+    fun loadTokens(): Tokens = load(TOKENS)?.let { b -> tokens(b).also { b.fill(0) } } ?: Tokens()
 
-    /** The account, or null when there is none or it can't be opened ([unreadable] tells which). */
-    fun loadAccount(): Account? = load(ACCOUNT)?.let { b -> runCatching { BwJson.decodeFromString(Account.serializer(), b.toString(Charsets.UTF_8)) }.getOrNull().also { b.fill(0) } }
-
-    /** There is an account file, but it can't be opened (the Keystore key is gone, or the file is damaged). */
-    fun unreadable(): Boolean = hasAccount() && loadAccount() == null
-
-    fun loadTokens(): Tokens = load(TOKENS)?.let { b -> runCatching { BwJson.decodeFromString(Tokens.serializer(), b.toString(Charsets.UTF_8)) }.getOrNull().also { b.fill(0) } } ?: Tokens()
-
-    fun loadCache(): JsonObject = load(CACHE)?.let { b -> runCatching { BwJson.parseToJsonElement(b.toString(Charsets.UTF_8)) as? JsonObject }.getOrNull() } ?: JsonObject(emptyMap())
+    fun loadCache(): JsonObject = load(CACHE)?.let(::cache) ?: JsonObject(emptyMap())
 
     override fun saveAccount(a: Account) {
         save(ACCOUNT, BwJson.encodeToString(Account.serializer(), a).toByteArray(Charsets.UTF_8))
@@ -98,22 +110,31 @@ class VaultStore(context: Context, private val dataKeys: DataKeyStore) : Store {
      * server and e-mail. Kept when you log out, so a later login is still compared; "Forgot PIN" style resets of
      * the app's data remove it with everything else.
      */
-    private fun stringMap(name: String): Map<String, String> = load(name)?.let { b ->
-        runCatching { BwJson.decodeFromString(MapSerializer(String.serializer(), String.serializer()), b.toString(Charsets.UTF_8)) }.getOrNull()
-    } ?: emptyMap()
+    private fun stringMap(name: String): Map<String, String> = load(name)?.let(::map) ?: emptyMap()
 
-    private fun saveStringMap(name: String, m: Map<String, String>) {
-        save(name, BwJson.encodeToString(MapSerializer(String.serializer(), String.serializer()), m).toByteArray(Charsets.UTF_8))
+    /** Changes one of the maps. Nothing is written while it can't be read because the phone doesn't answer. */
+    private fun changeMap(name: String, f: (Map<String, String>) -> Map<String, String>) = synchronized(lock) {
+        val r = read(name)
+        if (r is Reading.Shut && r.why == Trouble.BUSY) return@synchronized
+        val m = (r as? Reading.Open)?.let { map(it.plain) } ?: emptyMap()
+        val next = f(m)
+        if (next != m) save(name, BwJson.encodeToString(MapSerializer(String.serializer(), String.serializer()), next).toByteArray(Charsets.UTF_8))
     }
 
-    fun rememberedKdf(accountKey: String): Kdf? = stringMap(KDF)[accountKey]?.let(KdfGuard::decode)
+    /** Null when this account never logged in here. Throws while the phone doesn't answer: "not known" would skip the comparison. */
+    fun rememberedKdf(accountKey: String): Kdf? {
+        val r = read(KDF)
+        if (r is Reading.Shut && r.why == Trouble.BUSY) {
+            files.askAgain()
+            throw StorageBusyException()
+        }
+        return (r as? Reading.Open)?.let { map(it.plain) }?.get(accountKey)?.let(KdfGuard::decode)
+    }
 
-    fun rememberKdf(accountKey: String, kdf: Kdf) = synchronized(lock) {
-        val m = stringMap(KDF)
+    fun rememberKdf(accountKey: String, kdf: Kdf) = changeMap(KDF) { m ->
         val v = KdfGuard.encode(kdf)
-        if (m[accountKey] == v) return@synchronized
         // The newest 20 accounts are plenty.
-        saveStringMap(KDF, (m - accountKey).entries.toList().takeLast(19).associate { it.key to it.value } + (accountKey to v))
+        if (m[accountKey] == v) m else (m - accountKey).entries.toList().takeLast(19).associate { it.key to it.value } + (accountKey to v)
     }
 
     // ------------------------------------------------------------------------------------ browsers you confirmed
@@ -125,20 +146,37 @@ class VaultStore(context: Context, private val dataKeys: DataKeyStore) : Store {
      */
     fun confirmedBrowsers(): Map<String, String> = stringMap(BROWSERS)
 
-    fun confirmBrowser(packageName: String, certSha256: String) = synchronized(lock) {
-        saveStringMap(BROWSERS, confirmedBrowsers() + (packageName to certSha256))
-    }
+    fun confirmBrowser(packageName: String, certSha256: String) = changeMap(BROWSERS) { it + (packageName to certSha256) }
 
     // ------------------------------------------------------------------------------------ unlock state
 
-    fun unlockState(): UnlockState = load(UNLOCK)?.let { b -> runCatching { BwJson.decodeFromString(UnlockState.serializer(), b.toString(Charsets.UTF_8)) }.getOrNull().also { b.fill(0) } } ?: UnlockState()
+    /** The unlock state, or null when it is there and can't be read: then no PIN may be tried, for the tries aren't known. */
+    fun unlockStateOrNull(): UnlockState? = when (val r = read(UNLOCK)) {
+        Reading.Absent -> UnlockState()
+        is Reading.Open -> unlock(r.plain).also { r.plain.fill(0) }
+        is Reading.Shut -> null
+    }
 
-    fun updateUnlock(f: (UnlockState) -> UnlockState): UnlockState = synchronized(lock) {
-        val u = f(unlockState())
+    /** For showing it. Nothing is set up when it can't be read. */
+    fun unlockState(): UnlockState = unlockStateOrNull() ?: UnlockState()
+
+    /**
+     * Changes the unlock state; null when it wasn't saved (nothing changed then). One that can't be read is left alone,
+     * so a wrong-PIN count never goes down that way. Only with [renew], after the master password or a key opened the
+     * vault, a damaged one is set aside and begun again, without PIN and fingerprint.
+     */
+    fun updateUnlock(renew: Boolean = false, f: (UnlockState) -> UnlockState): UnlockState? = synchronized(lock) {
+        val r = read(UNLOCK)
+        if (r is Reading.Shut && (!renew || r.why == Trouble.BUSY)) {
+            onNotSaved()
+            return null
+        }
+        val now = (r as? Reading.Open)?.let { o -> unlock(o.plain).also { o.plain.fill(0) } } ?: UnlockState()
+        val u = f(now)
         val b = BwJson.encodeToString(UnlockState.serializer(), u).toByteArray(Charsets.UTF_8)
-        save(UNLOCK, b)
+        val saved = save(UNLOCK, b)
         b.fill(0)
-        u
+        if (saved) u else null
     }
 
     /** The PIN-wrapped key while it lives only in memory ("ask for the master password after a restart"). */
@@ -152,9 +190,9 @@ class VaultStore(context: Context, private val dataKeys: DataKeyStore) : Store {
         return memoryPin
     }
 
-    fun setPinProtected(wrapped: String?, persistent: Boolean, length: Int, pinEncrypted: String) {
-        memoryPin = if (persistent) null else wrapped
-        updateUnlock {
+    /** False: it wasn't saved, and everything is as it was. */
+    fun setPinProtected(wrapped: String?, persistent: Boolean, length: Int, pinEncrypted: String): Boolean {
+        updateUnlock(renew = true) {
             it.copy(
                 pinSet = wrapped != null,
                 pinLength = if (wrapped != null) length else 0,
@@ -162,7 +200,9 @@ class VaultStore(context: Context, private val dataKeys: DataKeyStore) : Store {
                 pinEncrypted = pinEncrypted,
                 pinFailures = 0,
             )
-        }
+        } ?: return false
+        memoryPin = if (persistent) null else wrapped
+        return true
     }
 
     /** The memory-only PIN key, made again after a master password unlock. */
@@ -178,33 +218,41 @@ class VaultStore(context: Context, private val dataKeys: DataKeyStore) : Store {
 
     /** The master password or PIN was just used: the fingerprint may be used for the next 72 hours. */
     fun markSecretUsed(bootCount: Int) {
-        updateUnlock { it.copy(secretUsedAt = SystemClock.elapsedRealtime(), secretUsedBoot = bootCount, pinFailures = 0) }
+        updateUnlock(renew = true) { it.copy(secretUsedAt = clock(), secretUsedBoot = bootCount, pinFailures = 0) }
     }
 
     /** The fingerprint needs the master password or PIN after a phone restart and every 72 hours. */
     fun fingerprintAllowed(bootCount: Int): Boolean {
         val u = unlockState()
-        val now = SystemClock.elapsedRealtime()
+        val now = clock()
         return u.bioWrapped.isNotEmpty() && u.secretUsedAt > 0 && u.secretUsedBoot == bootCount && now >= u.secretUsedAt && now - u.secretUsedAt < FINGERPRINT_WINDOW_MS
     }
 
-    /** Deletes everything about the account (logging out). Files are overwritten before they're removed. */
+    /**
+     * Deletes everything about the account (logging out). Files are overwritten before they're removed. What was set aside
+     * earlier because its key was gone stays: it opens with nothing the phone has.
+     */
     fun forgetAll() = synchronized(lock) {
-        for (name in listOf(ACCOUNT, TOKENS, CACHE, UNLOCK)) {
-            val f = file(name)
-            if (f.exists()) {
-                runCatching { f.writeBytes(ByteArray(f.length().toInt())) }
-                f.delete()
-            }
-            File(dir, "$name.tmp").delete()
-        }
+        for (name in ALL) files.forget(name)
         memoryPin = null
     }
 
-    /** Sets aside what can't be opened, so a fresh login can start (the files stay, renamed, for a later key). */
-    fun setAsideUnreadable() = synchronized(lock) {
-        for (name in listOf(ACCOUNT, TOKENS, CACHE, UNLOCK)) file(name).takeIf { it.exists() }?.let(::setAside)
-        dataKeys.discard(keep = true)
+    /** Finishes a [forgetAll] the app was ended in. */
+    fun sweep() = files.sweep()
+
+    enum class StartOver { LOG_IN, OPENS_AFTER_ALL, FAILED }
+
+    /**
+     * You chose to log in again because the files can't be opened: they are kept under names of their own, with their key,
+     * and there is a new key for what comes. The account goes last, so an app that ends halfway asks again.
+     */
+    fun startOver(): StartOver = synchronized(lock) {
+        if (!files.renewKey()) return StartOver.FAILED
+        if (trouble() == null) return StartOver.OPENS_AFTER_ALL
+        for (name in listOf(KDF, BROWSERS)) if (damaged(name) && !files.setAside(name)) return StartOver.FAILED
+        for (name in ALL) if (!files.setAside(name)) return StartOver.FAILED
+        memoryPin = null
+        return StartOver.LOG_IN
     }
 
     companion object {
@@ -214,10 +262,15 @@ class VaultStore(context: Context, private val dataKeys: DataKeyStore) : Store {
         const val UNLOCK = "unlock.bin"
         const val KDF = "kdf.bin"
         const val BROWSERS = "browsers.bin"
+        /** What belongs to the account. The account itself last. */
+        val ALL = listOf(TOKENS, CACHE, UNLOCK, ACCOUNT)
         const val MAX_PIN_FAILURES = 5
         const val FINGERPRINT_WINDOW_MS = 72L * 3600 * 1000
     }
 }
+
+/** The phone's secure storage doesn't answer right now. */
+class StorageBusyException : Exception("the phone's secure storage didn't answer")
 
 @Serializable
 data class UnlockState(

@@ -27,7 +27,10 @@ object UnlockKeys {
     private const val AES_GCM = "AES/GCM/NoPadding"
     private const val IV_LEN = 12
     const val BIOMETRIC = "vaultctrl_unlock_biometric"
-    const val NEVER_LOCK = "vaultctrl_never_lock"
+    private const val NEVER_LOCK = "vaultctrl_never_lock"
+    /** The same, made by this version: never in the separate security chip. What it wrapped starts with [NEW]. */
+    private const val NEVER_LOCK_2 = "vaultctrl_never_lock_2"
+    private const val NEW = "2:"
 
     private fun keyStore() = KeyStore.getInstance(KEYSTORE).apply { load(null) }
 
@@ -68,7 +71,7 @@ object UnlockKeys {
     fun biometricUnlockCipher(wrapped: String): Unwrap {
         val data = unb64(wrapped)?.takeIf { it.size > IV_LEN } ?: return Unwrap.Unavailable
         return try {
-            val key = keyStore().getKey(BIOMETRIC, null) as? SecretKey ?: return Unwrap.Invalidated
+            val key = keyStore().getKey(BIOMETRIC, null) as? SecretKey ?: return Unwrap.Unavailable
             Unwrap.Ready(Cipher.getInstance(AES_GCM).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 0, IV_LEN)) })
         } catch (e: KeyPermanentlyInvalidatedException) {
             Unwrap.Invalidated
@@ -83,18 +86,45 @@ object UnlockKeys {
         return runCatching { cipher.doFinal(data, IV_LEN, data.size - IV_LEN) }.getOrNull()
     }
 
-    /** The user key wrapped for "Never" as timeout. */
+    /** The user key wrapped for "Never" as timeout, checked by opening it again. */
     fun neverLockWrap(userKey: ByteArray): String? = runCatching {
         val c = Cipher.getInstance(AES_GCM)
-        c.init(Cipher.ENCRYPT_MODE, KeystoreAes.key(NEVER_LOCK))
-        b64(c.iv + c.doFinal(userKey))
+        c.init(Cipher.ENCRYPT_MODE, KeystoreAes.key(NEVER_LOCK_2))
+        val wrapped = NEW + b64(c.iv + c.doFinal(userKey))
+        val back = (neverLockOpen(wrapped) as? NeverLock.Open)?.key ?: return null
+        wrapped.takeIf { back.contentEquals(userKey) }.also { back.fill(0) }
     }.getOrNull()
 
-    fun neverLockOpen(wrapped: String): ByteArray? = runCatching {
-        val data = unb64(wrapped)!!
-        val key = KeystoreAes.existing(NEVER_LOCK) ?: return null
-        val c = Cipher.getInstance(AES_GCM)
-        c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 0, IV_LEN))
-        c.doFinal(data, IV_LEN, data.size - IV_LEN)
-    }.getOrNull()
+    sealed class NeverLock {
+        class Open(val key: ByteArray) : NeverLock()
+        /** Not now: the phone's secure storage didn't answer. */
+        data object Busy : NeverLock()
+        /** Its key doesn't work any more. */
+        data object Dead : NeverLock()
+    }
+
+    /** Made by an earlier version: replaced while it still opens. */
+    fun neverLockIsOld(wrapped: String) = !wrapped.startsWith(NEW)
+
+    fun neverLockOpen(wrapped: String): NeverLock = try {
+        val data = unb64(wrapped.removePrefix(NEW))!!
+        val key = KeystoreAes.existing(if (neverLockIsOld(wrapped)) NEVER_LOCK else NEVER_LOCK_2)
+        if (key == null) NeverLock.Dead else {
+            val c = Cipher.getInstance(AES_GCM)
+            c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 0, IV_LEN))
+            NeverLock.Open(c.doFinal(data, IV_LEN, data.size - IV_LEN))
+        }
+    } catch (e: Exception) {
+        if (keystoreIsBusy(e)) NeverLock.Busy else NeverLock.Dead
+    }
+
+    /** The key of today, so the next [neverLockWrap] makes another: only after the vault was opened another way. */
+    fun renewNeverLock() = delete(NEVER_LOCK_2)
+
+    fun deleteOldNeverLock() = delete(NEVER_LOCK)
+
+    fun deleteNeverLock() {
+        delete(NEVER_LOCK)
+        delete(NEVER_LOCK_2)
+    }
 }
