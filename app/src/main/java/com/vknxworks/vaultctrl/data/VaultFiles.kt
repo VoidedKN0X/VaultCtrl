@@ -90,9 +90,27 @@ class VaultFiles(private val dir: File, private val keyDir: File, private val ke
     /** A key that works, after you chose to log in again: the one there is if it opens after all, or else a new one (the old stays, renamed). */
     fun renewKey(): Boolean = keys.startNew() != null
 
-    /** Overwrites and deletes [name] (logging out). It gets another name first: half an account file would look damaged. */
+    /**
+     * For a login with nothing saved yet: a key that is lost (asked twice, and not one that only doesn't answer) makes way
+     * for a new one. Nobody else would ever do that, and no login could be saved again.
+     */
+    @Synchronized
+    fun renewLostKey() {
+        if (keys.get(create = true) != null) return
+        keys.reset()
+        if (keys.get(create = true) == null && keys.state == DataKeyStore.State.LOST) keys.startNew()
+    }
+
+    /** The last answer of the secure storage was none. */
+    val noAnswer: Boolean get() = keys.state == DataKeyStore.State.BUSY
+
+    /** Overwrites and deletes [name] with every copy of it that was set aside (logging out). It gets another name first: half an account file would look damaged. */
     @Synchronized
     fun forget(name: String) {
+        for (old in dir.listFiles().orEmpty().filter { it.name.startsWith("$name.unreadable") }) {
+            val g = if (old.name.endsWith(GONE)) old else File(dir, old.name + GONE)
+            if (old == g || old.renameTo(g)) sweep(g) else old.delete()
+        }
         val gone = File(dir, "$name$GONE")
         val f = file(name)
         if (f.exists() && !f.renameTo(gone)) f.delete()

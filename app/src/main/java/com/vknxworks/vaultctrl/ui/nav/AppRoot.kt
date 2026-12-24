@@ -1,5 +1,6 @@
 package com.vknxworks.vaultctrl.ui.nav
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.displayCutout
@@ -148,6 +149,31 @@ private fun MainScaffold() {
             title = { Text(stringResource(R.string.kdf_advice_title), style = MaterialTheme.typography.titleLarge) },
             text = { Text(stringResource(R.string.kdf_advice_body, com.vknxworks.vaultctrl.data.bw.KdfGuard.describe(k))) },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { adviceVault.kdfAdvice.value = null }) { Text(stringResource(R.string.kdf_advice_ok)) } },
+        )
+    }
+
+    // A login that couldn't be saved is gone when VaultCtrl closes: said here, where it can't be missed.
+    val notKept by adviceVault.notKept.collectAsStateWithLifecycle()
+    var notKeptSeen by remember { mutableStateOf(false) }
+    var keeping by remember { mutableStateOf(false) }
+    val keepScope = androidx.compose.runtime.rememberCoroutineScope()
+    val here = androidx.compose.ui.platform.LocalContext.current
+    notKept?.takeIf { !notKeptSeen }?.let { why ->
+        com.vknxworks.vaultctrl.ui.components.CtrlAlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.not_kept_title), style = MaterialTheme.typography.titleLarge) },
+            text = { Text(stringResource(if (why == com.vknxworks.vaultctrl.data.VaultStore.Kept.NO_ANSWER) R.string.not_kept_busy else R.string.not_kept_disk)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(enabled = !keeping, onClick = {
+                    keeping = true
+                    keepScope.launch {
+                        val ok = adviceVault.keepAgain()
+                        keeping = false
+                        com.vknxworks.vaultctrl.ui.common.toast(here, if (ok) R.string.kept_now else R.string.not_saved)
+                    }
+                }) { Text(stringResource(R.string.unreadable_try)) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { notKeptSeen = true }) { Text(stringResource(R.string.not_kept_later)) } },
         )
     }
 

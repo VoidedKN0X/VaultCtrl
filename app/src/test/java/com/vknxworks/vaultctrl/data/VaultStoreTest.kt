@@ -184,6 +184,69 @@ class VaultStoreTest {
         assertEquals(Trouble.DAMAGED, start().trouble())
     }
 
+    /** Logged out, and the key stopped working since: the next login must be saved, not asked for at every start. */
+    @Test
+    fun aLoginAfterTheKeyWasLostIsSaved() {
+        start().run { fill(); forgetAll() }
+        killKeys()
+        val s = start()
+        assertFalse(s.hasAccount())
+        s.saveAccount(account)
+        s.saveTokens(Tokens())
+        assertEquals(VaultStore.Kept.YES, s.accountKept())
+        assertEquals(0, notSaved)
+        val again = start()
+        assertNull(again.trouble())
+        assertEquals(account, again.loadAccount())
+        again.rememberKdf("two", Kdf.Pbkdf2(600_000))
+        assertNotNull(start().rememberedKdf("two"))
+        assertTrue("the old key is kept", folder.root.list()!!.any { it.startsWith("data.key.unreadable-") })
+    }
+
+    @Test
+    fun aLoginWhileThePhoneDoesNotAnswerRenewsNothingAndSaysSo() {
+        start().run { fill(); forgetAll() }
+        val before = disk()
+        hw.busy = true
+        val s = start()
+        s.saveAccount(account)
+        assertEquals(VaultStore.Kept.NO_ANSWER, s.accountKept())
+        assertTrue(notSaved > 0)
+        assertEquals(before, disk())
+        // "Try again" when it answers.
+        hw.busy = false
+        s.askAgain()
+        s.saveAccount(account)
+        assertEquals(VaultStore.Kept.YES, s.accountKept())
+        assertEquals(account, start().loadAccount())
+        assertFalse(folder.root.list()!!.any { ".unreadable" in it })
+    }
+
+    /** A key that answers at the second question isn't lost. */
+    @Test
+    fun aKeyThatAnswersAfterAllIsNotRenewed() {
+        start().run { fill(); forgetAll() }
+        val s = start()
+        killKeys()
+        assertNull(s.rememberedKdf("one"))
+        hw.dead.clear()
+        s.saveAccount(account)
+        assertEquals(account, start().loadAccount())
+        assertFalse(folder.root.list()!!.any { ".unreadable" in it })
+    }
+
+    @Test
+    fun loggingOutDeletesWhatWasSetAsideOfTheAccount() {
+        start().fill()
+        killKeys()
+        assertEquals(VaultStore.StartOver.LOG_IN, start().startOver())
+        File(folder.root, "vault/tokens.bin.unreadable").writeText("from an earlier version")
+        val s = start()
+        s.fill()
+        s.forgetAll()
+        assertEquals(setOf("kdf.bin", "kdf.bin.unreadable"), File(folder.root, "vault").list()!!.map { it.substringBefore("-") }.toSet())
+    }
+
     @Test
     fun loggingOutLeavesNothingOfTheAccount() {
         val s = start()

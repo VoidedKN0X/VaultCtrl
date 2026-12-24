@@ -423,6 +423,14 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         updateRaw("sends", id, null)
     }
 
+    /** Saves everything about the account again: it couldn't be saved after the login. */
+    fun keep() {
+        store.saveAccount(account())
+        store.saveTokens(api.tokens())
+        val r = rawCopy()
+        if (r.isNotEmpty()) store.saveCache(r)
+    }
+
     /** Forgets the keys and tokens (the app deletes what it kept). */
     fun logout() {
         lock()

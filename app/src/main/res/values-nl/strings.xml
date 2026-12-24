@@ -527,4 +527,9 @@
     <string name="copy_damaged">De offline kopie van je kluis kan niet worden geopend. Na het ontgrendelen downloadt VaultCtrl hem opnieuw.</string>
     <string name="pin_not_counted">VaultCtrl kon verkeerde pincodes net niet bijhouden, dus de pincode is niet gecontroleerd. Gebruik je hoofdwachtwoord.</string>
     <string name="not_saved">Opslaan op deze telefoon is niet gelukt. Wat eerder is opgeslagen, staat er nog.</string>
+    <string name="not_kept_title">Deze login kon niet worden opgeslagen</string>
+    <string name="not_kept_busy">De beveiligde opslag van de telefoon gaf geen antwoord, dus VaultCtrl kon je account niet op deze telefoon opslaan. Je kunt je kluis nu gebruiken, maar nadat VaultCtrl sluit, moet je opnieuw inloggen. Probeer het zo meteen opnieuw; de telefoon opnieuw starten kan helpen.</string>
+    <string name="not_kept_disk">VaultCtrl kon je account niet op deze telefoon wegschrijven. Je kunt je kluis nu gebruiken, maar nadat VaultCtrl sluit, moet je opnieuw inloggen. Kijk of de telefoon vrije opslagruimte heeft en probeer het dan opnieuw.</string>
+    <string name="not_kept_later">Later</string>
+    <string name="kept_now">Deze login is nu opgeslagen</string>
 </resources>

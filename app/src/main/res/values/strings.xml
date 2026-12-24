@@ -560,4 +560,9 @@
     <string name="copy_damaged">The offline copy of your vault can\'t be opened. After you unlock, VaultCtrl downloads it again.</string>
     <string name="pin_not_counted">VaultCtrl couldn\'t keep count of wrong PINs just now, so the PIN wasn\'t checked. Use your master password.</string>
     <string name="not_saved">Couldn\'t save on this phone. What was saved before is still there.</string>
+    <string name="not_kept_title">This login couldn\'t be saved</string>
+    <string name="not_kept_busy">The phone\'s secure storage didn\'t answer, so VaultCtrl couldn\'t save your account on this phone. You can use your vault now, but after VaultCtrl closes you have to log in again. Try again in a moment; restarting the phone can help.</string>
+    <string name="not_kept_disk">VaultCtrl couldn\'t write your account on this phone. You can use your vault now, but after VaultCtrl closes you have to log in again. Check that the phone has free storage, then try again.</string>
+    <string name="not_kept_later">Later</string>
+    <string name="kept_now">This login is saved now</string>
 </resources>

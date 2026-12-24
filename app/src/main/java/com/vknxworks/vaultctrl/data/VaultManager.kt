@@ -112,8 +112,12 @@ class VaultManager(
 
     private val opening = Mutex()
 
+    private val _notKept = MutableStateFlow<VaultStore.Kept?>(null)
+    /** Logged in, and the account couldn't be saved: this login only lasts until the app closes. */
+    val notKept: StateFlow<VaultStore.Kept?> = _notKept
+
     init {
-        store.onNotSaved = { _messages.tryEmit(MSG_NOT_SAVED) }
+        store.onNotSaved = { if (_notKept.value == null) _messages.tryEmit(MSG_NOT_SAVED) }
     }
 
     /** The first screen: the vault (unlocked by the never-lock key), the lock screen, or the login. */
@@ -243,9 +247,34 @@ class VaultManager(
     /** Just logged in with the master password: open the vault and sync it. */
     suspend fun loggedIn(s: Session) {
         session = s
+        withContext(Dispatchers.IO) { checkKept() }
         settingsRepo.update { it.copy(lastEmail = s.account().email, lastRegion = s.account().region, lastServer = s.account().base) }
         unlocked(withSecret = true)
         if (!settings.syncOnUnlock) sync(quiet = true)
+    }
+
+    private fun checkKept(): Boolean {
+        val k = store.accountKept()
+        _notKept.value = k.takeIf { it != VaultStore.Kept.YES }
+        return k == VaultStore.Kept.YES
+    }
+
+    /** "Try again" after a login that couldn't be saved. True when it is saved now. */
+    suspend fun keepAgain(): Boolean = withContext(Dispatchers.IO) {
+        val s = session ?: return@withContext false
+        store.askAgain()
+        s.keep()
+        // Logged out meanwhile: it must not come back.
+        if (session !== s) {
+            store.forgetAll()
+            return@withContext false
+        }
+        if (!checkKept()) return@withContext false
+        val user = s.userKey() ?: return@withContext true
+        store.markSecretUsed(bootCount())
+        if (settings.vaultTimeout == -2L) keepNeverLock(store.unlockState().autoWrapped, user)
+        user.wipe()
+        true
     }
 
     /** Unlock with the master password (slow KDF, off the main thread). Returns an error, or null. */
@@ -406,6 +435,7 @@ class VaultManager(
         val s = session
         s?.logout()
         session = null
+        _notKept.value = null
         _vault.value = null
         generatorHistory.value = emptyList()
         clipboard.clearIfOurs()
@@ -486,6 +516,7 @@ class VaultManager(
             try {
                 s.sync()
                 copyDamaged = false
+                if (_notKept.value != null) keepAgain()
                 refreshVault()
                 if (!quiet) _messages.tryEmit(MSG_SYNCED)
             } catch (e: OfflineException) {

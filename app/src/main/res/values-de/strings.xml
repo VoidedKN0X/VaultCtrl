@@ -531,4 +531,9 @@
     <string name="copy_damaged">Die Offline-Kopie deines Tresors lässt sich nicht öffnen. Nach dem Entsperren lädt VaultCtrl sie neu herunter.</string>
     <string name="pin_not_counted">VaultCtrl konnte falsche PINs gerade nicht mitzählen, deshalb wurde die PIN nicht geprüft. Verwende dein Master-Passwort.</string>
     <string name="not_saved">Speichern auf diesem Telefon hat nicht geklappt. Was vorher gespeichert war, ist noch da.</string>
+    <string name="not_kept_title">Diese Anmeldung konnte nicht gespeichert werden</string>
+    <string name="not_kept_busy">Der sichere Speicher des Telefons hat nicht geantwortet, deshalb konnte VaultCtrl dein Konto nicht auf diesem Telefon speichern. Du kannst deinen Tresor jetzt benutzen, aber nachdem VaultCtrl beendet wurde, musst du dich erneut anmelden. Versuche es gleich noch einmal; ein Neustart des Telefons kann helfen.</string>
+    <string name="not_kept_disk">VaultCtrl konnte dein Konto nicht auf dieses Telefon schreiben. Du kannst deinen Tresor jetzt benutzen, aber nachdem VaultCtrl beendet wurde, musst du dich erneut anmelden. Prüfe, ob das Telefon freien Speicher hat, und versuche es dann erneut.</string>
+    <string name="not_kept_later">Später</string>
+    <string name="kept_now">Diese Anmeldung ist jetzt gespeichert</string>
 </resources>

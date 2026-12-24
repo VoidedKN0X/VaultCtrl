@@ -531,4 +531,9 @@
     <string name="copy_damaged">La copie hors ligne de votre coffre ne peut pas être ouverte. Après le déverrouillage, VaultCtrl la télécharge de nouveau.</string>
     <string name="pin_not_counted">VaultCtrl n\'a pas pu compter les codes PIN erronés à l\'instant, le code n\'a donc pas été vérifié. Utilisez votre mot de passe principal.</string>
     <string name="not_saved">Impossible d\'enregistrer sur ce téléphone. Ce qui était enregistré avant est toujours là.</string>
+    <string name="not_kept_title">Cette connexion n\'a pas pu être enregistrée</string>
+    <string name="not_kept_busy">Le stockage sécurisé du téléphone n\'a pas répondu, VaultCtrl n\'a donc pas pu enregistrer votre compte sur ce téléphone. Vous pouvez utiliser votre coffre maintenant, mais après la fermeture de VaultCtrl, vous devrez vous reconnecter. Réessayez dans un instant ; redémarrer le téléphone peut aider.</string>
+    <string name="not_kept_disk">VaultCtrl n\'a pas pu écrire votre compte sur ce téléphone. Vous pouvez utiliser votre coffre maintenant, mais après la fermeture de VaultCtrl, vous devrez vous reconnecter. Vérifiez que le téléphone a de l\'espace libre, puis réessayez.</string>
+    <string name="not_kept_later">Plus tard</string>
+    <string name="kept_now">Cette connexion est maintenant enregistrée</string>
 </resources>

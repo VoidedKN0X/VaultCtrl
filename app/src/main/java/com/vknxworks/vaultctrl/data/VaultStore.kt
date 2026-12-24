@@ -89,9 +89,23 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
 
     fun loadCache(): JsonObject = load(CACHE)?.let(::cache) ?: JsonObject(emptyMap())
 
-    override fun saveAccount(a: Account) {
+    override fun saveAccount(a: Account) = synchronized(lock) {
+        if (!hasAccount()) files.renewLostKey()
         save(ACCOUNT, BwJson.encodeToString(Account.serializer(), a).toByteArray(Charsets.UTF_8))
+        Unit
     }
+
+    enum class Kept { YES, NO_ANSWER, NOT_WRITTEN }
+
+    /** Whether the account is on the disk and opens: only then does a login outlive the app. */
+    fun accountKept(): Kept = when {
+        loadAccount() != null -> Kept.YES
+        files.noAnswer -> Kept.NO_ANSWER
+        else -> Kept.NOT_WRITTEN
+    }
+
+    /** The next save asks the secure storage again, however short ago it failed. */
+    fun askAgain() = files.askAgain()
 
     override fun saveTokens(t: Tokens) {
         val b = BwJson.encodeToString(Tokens.serializer(), t).toByteArray(Charsets.UTF_8)
@@ -230,7 +244,8 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
 
     /**
      * Deletes everything about the account (logging out). Files are overwritten before they're removed. What was set aside
-     * earlier because it couldn't be opened stays, sealed as it was; removing the app or its data deletes that too.
+     * of it earlier goes too: it is all on the server, and old tokens don't belong on a phone you took the account off.
+     * Not the account's key-stretching settings and the browsers you confirmed ([KDF], [BROWSERS]).
      */
     fun forgetAll() = synchronized(lock) {
         for (name in ALL) files.forget(name)
