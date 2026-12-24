@@ -195,11 +195,13 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
     var password by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    val unlockDamaged = stringResource(R.string.unlock_damaged)
+    val copyDamaged = stringResource(R.string.copy_damaged)
     var message by remember(lockCount) {
         mutableStateOf<Pair<String, Boolean>?>(
             when {
-                vm.unlockDamaged() -> context.getString(R.string.unlock_damaged) to true
-                vm.copyDamaged -> context.getString(R.string.copy_damaged) to false
+                vm.unlockDamaged() -> unlockDamaged to true
+                vm.copyDamaged -> copyDamaged to false
                 !vm.store.pinAvailable() && u.pinSet && u.pinFailures >= 5 -> context.getString(R.string.too_many_pins) to false
                 !vm.store.pinAvailable() && u.pinSet -> context.getString(R.string.pin_after_restart) to false
                 u.bioWrapped.isNotEmpty() && !vm.fingerprintAllowed() && !vm.store.pinAvailable() -> context.getString(R.string.fingerprint_needs_password) to false
