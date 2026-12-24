@@ -33,6 +33,13 @@ import kotlinx.serialization.Serializable
 /** One place that knows where things open. */
 class Navigator(val nav: NavHostController) {
     fun navigate(route: Any) = nav.navigate(route) { launchSingleTop = true }
+
+    /** For a launcher shortcut: a page of its own, also when one like it (an editor) is open already. */
+    fun open(route: Any) = nav.navigate(route)
+
+    /** Whether an item or a Send is being written, on this page or under it. */
+    fun writing(): Boolean = runCatching { nav.getBackStackEntry<EditRoute>() }.isSuccess || runCatching { nav.getBackStackEntry<SendEditRoute>() }.isSuccess
+
     /**
      * Back from a pushed screen. Ignored while a navigation is still running (a second tap, or Space on a still-focused
      * back button, arrives while the previous screen animates out) and on the root screen: popping the root left an

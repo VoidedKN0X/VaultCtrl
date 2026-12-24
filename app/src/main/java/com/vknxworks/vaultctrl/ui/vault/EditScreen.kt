@@ -64,6 +64,8 @@ import com.vknxworks.vaultctrl.ui.components.SwitchInput
 import com.vknxworks.vaultctrl.ui.generator.GeneratorSheet
 import com.vknxworks.vaultctrl.ui.nav.EditRoute
 import com.vknxworks.vaultctrl.ui.nav.LocalNavigator
+import com.vknxworks.vaultctrl.ui.nav.rememberEditorPage
+import com.vknxworks.vaultctrl.ui.nav.typed
 import com.vknxworks.vaultctrl.ui.theme.CtrlColors
 import com.vknxworks.vaultctrl.ui.theme.Gutter
 import kotlinx.coroutines.launch
@@ -103,8 +105,9 @@ fun EditScreen(route: EditRoute) {
     val scope = rememberCoroutineScope()
     val vault by c.vault.vault.collectAsStateWithLifecycle()
     val settings by c.settings.settings.collectAsStateWithLifecycle()
-    val original = remember { vault?.items?.firstOrNull { it.id == route.id } }
-    val start = remember {
+    val page = rememberEditorPage()
+    val original = page.typed("original") { vault?.items?.firstOrNull { it.id == route.id } }.value
+    val start = page.typed("start") {
         when {
             original != null -> original
             route.cloneOf.isNotEmpty() -> vault?.items?.firstOrNull { it.id == route.cloneOf }?.let {
@@ -115,9 +118,9 @@ fun EditScreen(route: EditRoute) {
                 login = if (route.kind == ItemType.LOGIN) Item.new(1).login.copy(uris = listOf(Uri("", null))) else Item.new(1).login,
             )
         }
-    }
-    var it by remember { mutableStateOf(start) }
-    var collections by remember { mutableStateOf(start.collectionIds.toSet()) }
+    }.value
+    var it by page.typed("item") { start }
+    var collections by page.typed("collections") { start.collectionIds.toSet() }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var generator by remember { mutableStateOf<String?>(null) }

@@ -131,10 +131,11 @@ private fun MainScaffold() {
         val r = request ?: return@LaunchedEffect
         OpenRequests.pending.value = null
         when {
-            r == "tab:generator" -> selectTab(2)
-            r == "tab:send" -> selectTab(1)
+            // While something is being written the tab goes on top of it, and Back returns to what you typed.
+            r == "tab:generator" -> if (navigator.writing()) navigator.navigate(GeneratorRoute) else selectTab(2)
+            r == "tab:send" -> if (navigator.writing()) navigator.navigate(SendRoute) else selectTab(1)
             r == "search" -> navigator.navigate(ListRoute("all"))
-            r.startsWith("new:") -> navigator.navigate(EditRoute(kind = r.removePrefix("new:").toIntOrNull() ?: 1))
+            r.startsWith("new:") -> navigator.open(EditRoute(kind = r.removePrefix("new:").toIntOrNull() ?: 1))
         }
     }
 
@@ -150,7 +151,8 @@ private fun MainScaffold() {
         )
     }
 
-    CompositionLocalProvider(LocalNavigator provides navigator) {
+    val shelf = remember(navController) { EditorShelf() }
+    CompositionLocalProvider(LocalNavigator provides navigator, LocalEditorShelf provides shelf) {
         BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pulseGlow(LocalCtrlColors.current.isDark).windowInsetsPadding(sideInsets())) {
             if (maxWidth >= 600.dp) {
                 Row(Modifier.fillMaxSize()) {

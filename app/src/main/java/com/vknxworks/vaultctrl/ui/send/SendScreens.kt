@@ -69,6 +69,8 @@ import com.vknxworks.vaultctrl.ui.components.TabTitle
 import com.vknxworks.vaultctrl.ui.components.bottomClearance
 import com.vknxworks.vaultctrl.ui.login.PasswordField
 import com.vknxworks.vaultctrl.ui.nav.LocalNavigator
+import com.vknxworks.vaultctrl.ui.nav.rememberEditorPage
+import com.vknxworks.vaultctrl.ui.nav.typed
 import com.vknxworks.vaultctrl.ui.nav.SendEditRoute
 import com.vknxworks.vaultctrl.ui.nav.SendRoute
 import com.vknxworks.vaultctrl.ui.nav.rememberTabListState
@@ -156,14 +158,15 @@ fun SendEditScreen(route: SendEditRoute) {
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val vault by c.vault.vault.collectAsStateWithLifecycle()
-    val original = remember { vault?.sends?.firstOrNull { it.id == route.id } }
+    val page = rememberEditorPage()
+    val original = page.typed("original") { vault?.sends?.firstOrNull { it.id == route.id } }.value
     val isNew = original == null
-    var s by remember { mutableStateOf(original ?: Send(kind = route.kind)) }
-    var deletion by remember { mutableStateOf(if (isNew) 7 * 86400L else -1L) }
-    var expiration by remember { mutableStateOf(if (original?.expiration != null) -1L else 0L) }
-    var maxViews by remember { mutableStateOf(original?.maxAccess?.toString() ?: "") }
-    var password by remember { mutableStateOf("") }
-    var file by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+    var s by page.typed("send") { original ?: Send(kind = route.kind) }
+    var deletion by page.typed("deletion") { if (isNew) 7 * 86400L else -1L }
+    var expiration by page.typed("expiration") { if (original?.expiration != null) -1L else 0L }
+    var maxViews by page.typed("views") { original?.maxAccess?.toString() ?: "" }
+    var password by page.typed("password") { "" }
+    var file by page.typed<Pair<String, ByteArray>?>("file") { null }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
