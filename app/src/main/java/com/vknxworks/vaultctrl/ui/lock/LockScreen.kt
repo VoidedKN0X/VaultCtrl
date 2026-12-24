@@ -517,7 +517,7 @@ private fun DigitKey(label: String, enabled: Boolean, modifier: Modifier = Modif
 
 /** The account's files are there and can't be opened: says why, tries again, and lets you log in again. */
 @Composable
-fun UnreadableScreen() {
+fun UnreadableScreen(inApp: Boolean = true) {
     val vm = LocalContext.current.container.vault
     val why by vm.trouble.collectAsStateWithLifecycle()
     val mayStartOver by vm.mayStartOver.collectAsStateWithLifecycle()
@@ -537,7 +537,7 @@ fun UnreadableScreen() {
                 actionLabel = stringResource(R.string.unreadable_try),
                 onAction = { vm.tryAgain() },
             )
-            if (mayStartOver) {
+            if (inApp && mayStartOver) {
                 TextButton(onClick = { vm.startOver() }, modifier = Modifier.padding(bottom = 16.dp)) { Text(stringResource(R.string.log_in_again), color = CtrlColors.Muted) }
             }
         }

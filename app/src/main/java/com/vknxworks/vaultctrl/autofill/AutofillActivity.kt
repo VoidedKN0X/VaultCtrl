@@ -58,6 +58,7 @@ import com.vknxworks.vaultctrl.ui.components.MessageView
 import com.vknxworks.vaultctrl.ui.components.SectionLabel
 import com.vknxworks.vaultctrl.ui.lock.GuardWindow
 import com.vknxworks.vaultctrl.ui.lock.LockScreen
+import com.vknxworks.vaultctrl.ui.lock.UnreadableScreen
 import com.vknxworks.vaultctrl.ui.lock.RepromptDialog
 import com.vknxworks.vaultctrl.ui.theme.CtrlColors
 import com.vknxworks.vaultctrl.ui.theme.Gutter
@@ -94,6 +95,11 @@ class AutofillActivity : ComponentActivity() {
                     VaultManager.State.UNLOCKED -> Picker(target, claimed, onCancel = ::finish) { item -> fill(item, usernameIds, passwordIds) }
                     VaultManager.State.LOCKED -> LockScreen(onBack = ::finish)
                     VaultManager.State.LOADING -> Box(Modifier.fillMaxSize().pulseBackground())
+                    // Not "not logged in": the account is there. Logging in again is done in VaultCtrl itself.
+                    VaultManager.State.UNREADABLE -> {
+                        BackHandler(onBack = ::finish)
+                        UnreadableScreen(inApp = false)
+                    }
                     else -> Surface(Modifier.fillMaxSize().pulseBackground(), color = Color.Transparent) {
                         BackHandler(onBack = ::finish)
                         MessageView(Icons.AutoMirrored.Outlined.Login, stringResource(R.string.not_logged_in), stringResource(R.string.open_and_log_in_first), Modifier.statusBarsPadding())
