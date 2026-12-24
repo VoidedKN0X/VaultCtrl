@@ -6,7 +6,7 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 
 ## v0.1.5 (2026-12-24)
 
-Not checked on a phone yet.
+Checked before this release was published, on a Samsung Galaxy S9 with a stand-in server, a made-up vault and made-up failures of the secure key: updating from 0.1.4 with a PIN, a login and the offline copy, also without a server; ending the app at three steps of the key's move; the key not answering, gone, and back again, with no file changed and the wrong PINs still counted; logging in again after a lost key, ended halfway twice; "Never" as vault timeout with its key failing; a damaged account, PIN file and offline copy; a new item, a changed one and a text Send with a shortcut opened over them, and a new item and a Send with the phone turned. **Not seen on a phone with the separate security chip or a fingerprint:** the S9 has no such chip, and no fingerprint was set up. Also not tried: a real server, the autofill window, and a vault with two-step login.
 
 ### Fixed
 - **Files the phone can't open for a moment are never taken for empty.** VaultCtrl seals what it keeps on the phone with a key in the secure hardware. If that didn't answer, or the key stopped working after a phone update, VaultCtrl could write a nearly empty state over the one with your PIN and fingerprint. Now nothing is written over: VaultCtrl says whether the phone didn't answer, the key is gone or a file is damaged, and it keeps trying. The autofill window says the same instead of "not logged in".
@@ -18,7 +18,7 @@ Not checked on a phone yet.
 - **What you're typing in an item stays** when a launcher shortcut opens search, the generator or another new item. "New item" did nothing while an item was open.
 
 ### Security
-- The key that seals VaultCtrl's files, and the one for "Never" as vault timeout, are no longer made in the separate security chip but in the phone's ordinary secure hardware, and the old ones move over by themselves. Keys in that chip can stop working after a phone update. This gives up some protection: someone who has the phone and can break into its ordinary secure hardware, but not into that chip, could take the key out and open the files. A PIN that also works after a restart, and "Never" as vault timeout, then depend on that key; the vault without them still needs your master password. The fingerprint's key never was in that chip.
+- The key that seals VaultCtrl's files, and the one for "Never" as vault timeout, are no longer made in the separate security chip but in the phone's ordinary secure hardware, and the old ones move over by themselves. Keys in that chip can stop working after a phone update. This gives up some protection: someone who has the phone and can break into its ordinary secure hardware, but not into that chip, could take the keys out and open the files. With "Never" as vault timeout that opens the vault. With a PIN that also works after a restart, every PIN could then be tried away from the phone, without the limit of 5. Without those two, the vault still needs your master password. The fingerprint's key never was in that chip.
 - The files' key is now kept twice, with two separate keys, and either one opens it. An old one is only replaced after the new one was read back and opened.
 
 ## v0.1.4 (2026-12-23)
