@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vknxworks.vaultctrl.R
 import com.vknxworks.vaultctrl.container
 import com.vknxworks.vaultctrl.data.bw.Dates
+import com.vknxworks.vaultctrl.data.bw.Draft
 import com.vknxworks.vaultctrl.data.bw.Send
 import com.vknxworks.vaultctrl.ui.common.ValueRow
 import com.vknxworks.vaultctrl.ui.common.dateText
@@ -166,6 +167,7 @@ fun SendEditScreen(route: SendEditRoute) {
     var expiration by page.typed("expiration") { if (original?.expiration != null) -1L else 0L }
     var maxViews by page.typed("views") { original?.maxAccess?.toString() ?: "" }
     var password by page.typed("password") { "" }
+    val draft = remember(page) { page.keep("draft") { Draft() } }
     var file by page.typed<Pair<String, ByteArray>?>("file") { null }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -198,7 +200,7 @@ fun SendEditScreen(route: SendEditRoute) {
         error = null
         scope.launch {
             try {
-                val saved = c.vault.change { it.saveSend(toSave, file, password) }
+                val saved = c.vault.change { it.saveSend(toSave, file, password, draft) }
                 c.copy(c.vault.session?.sendLink(saved) ?: "", false)
                 toast(context, R.string.send_saved_link_copied)
                 nav.back()

@@ -113,6 +113,8 @@ class MockBitwarden(port: Int = 0) {
      */
     @Volatile var trouble: String? = null
     @Volatile var troubleSync = false
+    /** With "odd": nothing done, and this as the answer. */
+    @Volatile var odd = ""
 
     fun add(a: Account): Account = a.also { accounts[it.email.lowercase()] = it }
 
@@ -215,6 +217,7 @@ class MockBitwarden(port: Int = 0) {
                 if ((t == "page" && method != "GET") || (troubleSync && path == "/api/sync")) return bytes(ex, 200, "<!DOCTYPE html><html>Sign in</html>".toByteArray())
                 // Only the file itself: a page instead of an answer.
                 if (t == "upload" && method == "POST" && ex.requestHeaders.getFirst("Content-Type").orEmpty().startsWith("multipart")) return bytes(ex, 200, "<html>Sign in</html>".toByteArray())
+                if (t == "odd" && method != "GET") return if (odd.isEmpty()) respond(ex, 200, null) else bytes(ex, 200, odd.toByteArray())
                 if (t == "lost" && method != "GET") return ex.close()
                 api(ex, a, method, path, body)
             }

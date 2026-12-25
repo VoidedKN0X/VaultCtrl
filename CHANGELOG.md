@@ -10,7 +10,7 @@ Not checked on a phone yet.
 
 ### Fixed
 - **A change only counts as done when the server says so.** When a proxy in front of the server answered with a web page, such as its sign-in page, VaultCtrl took that for "done": an item, a folder or a Send left the list although it was still on the server, and a Send's link kept working. Now it says that a web page came back, and the item stays.
-- **A lost answer is no longer "couldn't reach the server".** When a change went out and no answer came, VaultCtrl syncs and looks. If the change is there, it's done; if not, it says that it isn't known and what you typed stays. Until a sync works, no other change is sent. If something new did arrive after all, saving it again changes that one instead of making a second.
+- **A lost answer is no longer "couldn't reach the server".** When a change went out and no answer came, VaultCtrl syncs and looks. If the change is there, it's done; if not, it says that it isn't known and what you typed stays. Until a sync works, no other change is sent. Saving again from the same open page changes what that page made itself; it never writes over another item, also not one with the same name. If you closed the page in between, you can end up with two.
 - **Every change goes out once.** The phone's own network code can send some requests again by itself.
 - **No empty attachment or Send stays** when its file couldn't be uploaded: the entry goes again and VaultCtrl says so.
 - The name of a folder that couldn't be saved comes back in the same box.

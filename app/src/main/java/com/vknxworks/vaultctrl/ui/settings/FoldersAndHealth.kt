@@ -66,6 +66,8 @@ fun FoldersScreen() {
     var busy by remember { mutableStateOf(false) }
     // A name that couldn't be saved comes back in the same box.
     var unsaved by remember { mutableStateOf<String?>(null) }
+    // One "New folder" box, until it saved or was closed.
+    var draft by remember { mutableStateOf(com.vknxworks.vaultctrl.data.bw.Draft()) }
     fun run(done: Int, failed: () -> Unit = {}, block: (com.vknxworks.vaultctrl.data.bw.Session) -> Unit) {
         busy = true
         scope.launch {
@@ -103,10 +105,10 @@ fun FoldersScreen() {
             }
         }
     }
-    if (adding) NameDialog(stringResource(R.string.new_folder), unsaved ?: "", stringResource(R.string.add), onDismiss = { adding = false; unsaved = null }) { name ->
+    if (adding) NameDialog(stringResource(R.string.new_folder), unsaved ?: "", stringResource(R.string.add), onDismiss = { adding = false; unsaved = null; draft = com.vknxworks.vaultctrl.data.bw.Draft() }) { name ->
         adding = false
         unsaved = null
-        run(R.string.folder_added, { unsaved = name; adding = true }) { it.saveFolder(null, name) }
+        run(R.string.folder_added, { unsaved = name; adding = true }) { it.saveFolder(null, name, draft) }
     }
     editing?.let { f ->
         NameDialog(stringResource(R.string.rename_folder), unsaved ?: f.name, stringResource(R.string.rename), onDismiss = { editing = null; unsaved = null }) { name ->

@@ -46,6 +46,7 @@ import com.vknxworks.vaultctrl.data.bw.Dates
 import com.vknxworks.vaultctrl.data.bw.Field
 import com.vknxworks.vaultctrl.data.bw.Health
 import com.vknxworks.vaultctrl.data.bw.IDENTITY_FIELDS
+import com.vknxworks.vaultctrl.data.bw.Draft
 import com.vknxworks.vaultctrl.data.bw.Item
 import com.vknxworks.vaultctrl.data.bw.ItemType
 import com.vknxworks.vaultctrl.data.bw.Ssh
@@ -121,6 +122,8 @@ fun EditScreen(route: EditRoute) {
     }.value
     var it by page.typed("item") { start }
     var collections by page.typed("collections") { start.collectionIds.toSet() }
+    // This editor's own: saving again after a lost answer changes the item it made itself, never another one.
+    val draft = remember(page) { page.keep("draft") { Draft() } }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var generator by remember { mutableStateOf<String?>(null) }
@@ -137,7 +140,7 @@ fun EditScreen(route: EditRoute) {
         val toSave = recordHistory(original ?: Item(), it.copy(name = it.name.trim()), Dates.isoNow())
         scope.launch {
             try {
-                c.vault.change { s -> s.saveItem(toSave, collections.toList()) }
+                c.vault.change { s -> s.saveItem(toSave, collections.toList(), draft) }
                 toast(context, if (isNew) R.string.item_added else R.string.item_saved)
                 nav.back()
             } catch (e: Exception) {

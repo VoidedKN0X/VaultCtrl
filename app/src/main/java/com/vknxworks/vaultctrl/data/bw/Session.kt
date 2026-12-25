@@ -96,6 +96,19 @@ class Pending private constructor(
     }
 }
 
+/**
+ * One open editor: the encrypted names it has sent for something new. A name is encrypted anew at every save, so its
+ * exact text is proof that an entry on the server came from this editor. Only in memory: when the editor closes or the
+ * app ends it is forgotten, and saving again makes a second entry rather than touching one that may be another's.
+ */
+class Draft {
+    private val names = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    fun add(name: String) { names += name }
+    operator fun contains(name: String?): Boolean = name != null && names.contains(name)
+    fun isEmpty(): Boolean = names.isEmpty()
+    fun clear() = names.clear()
+}
+
 class Session private constructor(val api: Api, account: Account, keys: Keys?, raw: JsonObject, private val store: Store) {
     private val lock = Any()
     private var account: Account = account
@@ -250,46 +263,38 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         }
     }
 
-    /** The JSON object the server gives for a change that worked. */
+    /** The JSON object the server gives for a change that worked: with an id, and a name for an item, folder or Send. */
     private fun JsonElement?.expected(id: String = "id"): JsonObject =
-        (this as? JsonObject)?.takeIf { it.str(id) != null } ?: throw UncertainException(UncertainException.Why.OTHER)
-
-    /**
-     * The encrypted names of new items, folders and text Sends that got no answer. A name is encrypted anew at every
-     * save, so its exact text says whether that save arrived, also when it does so late.
-     */
-    private val unanswered = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+        (this as? JsonObject)?.takeIf { !it.str(id).isNullOrEmpty() && (id != "id" || !it.str("name").isNullOrEmpty()) } ?: throw UncertainException(UncertainException.Why.OTHER)
 
     private fun ids(list: String): Set<String> = rawCopy().arr(list).mapNotNull { it.str("id") }.toSet()
 
     /** The id of what [name], as it was encrypted for one save, stands on. */
     private fun arrived(list: String, name: String?): String? = name?.let { n -> rawCopy().arr(list).firstOrNull { it.str("name") == n }?.str("id") }
 
-    /** Before something new is made: the ids of earlier ones that had no answer and are there after all. */
-    private fun late(list: String): Set<String> {
-        if (unanswered[list].isNullOrEmpty()) return emptySet()
+    /**
+     * The id of what this very editor made at an earlier try that seemed to fail, or null. Only the encrypted name says
+     * so, never an equal name or username: those can belong to another item, and that one must not be written over.
+     */
+    private fun made(list: String, draft: Draft?): String? {
+        if (draft == null || draft.isEmpty()) return null
         sync()
-        val names = unanswered.remove(list).orEmpty()
-        return rawCopy().arr(list).filter { it.str("name") in names }.mapNotNull { it.str("id") }.toSet()
-    }
-
-    /** [change] for something new called [name]: remembered when there is no answer. */
-    private fun <T : Any> new(list: String, name: () -> String?, look: () -> T?, act: () -> T): T = try {
-        change(look, act)
-    } catch (e: UncertainException) {
-        name()?.let { n -> unanswered.merge(list, setOf(n)) { a, b -> a + b } }
-        throw e
+        return rawCopy().arr(list).firstOrNull { it.str("name") in draft }?.str("id")
     }
 
     // ------------------------------------------------------------------------------- items
 
     /** Creates or updates an item. New organisation items need at least one collection. */
-    fun saveItem(item: Item, collections: List<String>): Item {
+    /** Saves [item]; a new one with the [draft] of the editor it was typed in. */
+    fun saveItem(item: Item, collections: List<String>, draft: Draft? = null): Item {
         if (item.id.isEmpty()) {
-            val late = late("ciphers")
-            if (late.isNotEmpty()) {
-                vault().items.firstOrNull { it.id in late && it.kind == item.kind && it.orgId.orEmpty() == item.orgId.orEmpty() && it.name == item.name && it.login.username == item.login.username }
-                    ?.let { return saveItem(item.copy(id = it.id, raw = it.raw), collections) }
+            val mine = made("ciphers", draft)?.let(::rawItem)?.let(::decryptOne)
+            // Another type or owner can't be given to an item that exists, and one in the trash stays there: that makes a new one.
+            if (mine != null && !mine.broken && mine.deleted == null && mine.kind == item.kind && mine.orgId.orEmpty() == item.orgId.orEmpty()) {
+                val saved = saveItem(recordHistory(mine, item.copy(id = mine.id, raw = mine.raw), Dates.isoNow()), collections, draft)
+                if (!item.orgId.isNullOrEmpty() && saved.collectionIds.toSet() != collections.toSet()) setCollections(saved.id, collections)
+                draft?.clear()
+                return saved
             }
         }
         val keys = keys ?: throw LockedException()
@@ -298,6 +303,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         val uid = account().userId
         if (uid.isNotEmpty()) body = body.with("encryptedFor", JsonPrimitive(uid))
         val name = body.str("name")
+        name?.let { draft?.add(it) }
         val look = { arrived("ciphers", name)?.let(::rawItem)?.let(::decryptOne) }
         val act = {
             val res = if (item.id.isEmpty()) {
@@ -314,7 +320,9 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
             updateRaw("ciphers", o.str("id")!!, o)
             decryptOne(o)
         }
-        return if (item.id.isEmpty()) new("ciphers", { name }, look, act) else change(look, act)
+        val saved = change(look, act)
+        if (item.id.isEmpty()) draft?.clear()
+        return saved
     }
 
     fun setCollections(id: String, collections: List<String>) = change(
@@ -345,20 +353,19 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
 
     // ------------------------------------------------------------------------------- folders
 
-    fun saveFolder(id: String?, name: String) {
-        if (id == null) {
-            val late = late("folders")
-            if (late.isNotEmpty() && vault().folders.any { it.id in late && it.name == name.trim() }) return
-        }
+    fun saveFolder(id: String?, name: String, draft: Draft? = null) {
+        if (id == null) made("folders", draft)?.let { return saveFolder(it, name) }
         val keys = keys ?: throw LockedException()
         val encName = enc(name.trim(), keys.user)
+        if (id == null) draft?.add(encName)
         val body = buildJsonObject { put("name", encName) }
         val look = { arrived("folders", encName)?.let { } }
         val act = {
             val o = (if (id != null) api.call("PUT", "/folders/${seg(id)}", body) else api.call("POST", "/folders", body)).expected()
             updateRaw("folders", o.str("id")!!, o)
         }
-        if (id == null) new("folders", { encName }, look, act) else change(look, act)
+        change(look, act)
+        if (id == null) draft?.clear()
     }
 
     fun deleteFolder(id: String) = change({ if (id !in ids("folders")) Unit else null }) {
@@ -456,12 +463,13 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
      * Creates or edits a Send. [file]: (name, contents) for a new file Send. [password]: "" keeps the existing one,
      * a value sets it, null removes it.
      */
-    fun saveSend(s: Send, file: Pair<String, ByteArray>?, password: String?): Send {
+    fun saveSend(s: Send, file: Pair<String, ByteArray>?, password: String?, draft: Draft? = null): Send {
         if (s.id.isEmpty() && s.kind == 0) {
-            val late = late("sends")
-            if (late.isNotEmpty()) {
-                vault().sends.firstOrNull { it.id in late && it.kind == s.kind && it.name == s.name }
-                    ?.let { return saveSend(s.copy(id = it.id, accessId = it.accessId, secret = it.secret, hasPassword = it.hasPassword), file, password) }
+            val mine = made("sends", draft)?.let { id -> vault().sends.firstOrNull { it.id == id } }
+            if (mine != null && !mine.broken && mine.kind == s.kind) {
+                // An empty password field means "none" for something new, but "keep it" for what exists.
+                val pw = if (password.isNullOrEmpty()) null else password
+                return saveSend(s.copy(id = mine.id, accessId = mine.accessId, secret = mine.secret, hasPassword = mine.hasPassword), file, pw, draft).also { draft?.clear() }
             }
         }
         var name: String? = null
@@ -474,8 +482,8 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
                 else -> vault().sends.firstOrNull { it.id == id }?.takeIf { password != null || !it.hasPassword }
             }
         }
-        val act = { sendSend(s, file, password) { name = it } }
-        return if (s.id.isEmpty() && s.kind == 0) new("sends", { name }, look, act) else change(look, act)
+        val act = { sendSend(s, file, password) { name = it; if (s.kind == 0) draft?.add(it) } }
+        return change(look, act).also { if (s.id.isEmpty()) draft?.clear() }
     }
 
     private fun sendSend(s: Send, file: Pair<String, ByteArray>?, password: String?, named: (String) -> Unit): Send {

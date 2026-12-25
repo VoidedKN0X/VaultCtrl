@@ -105,39 +105,107 @@ class UncertainTest {
         assertEquals(1, s.vault().items.count { it.name == "New one" })
     }
 
-    /** The first save arrived without an answer and the sync failed as well: the second save goes to the same item. */
-    @Test
-    fun aSaveThatArrivedAfterAllIsNotMadeTwice() {
-        val makes = listOf<Pair<() -> Unit, () -> Int>>(
-            { s.saveItem(new("New one"), emptyList()); Unit } to { s.vault().items.count { it.name == "New one" } },
-            { s.saveFolder(null, "Shop") } to { s.vault().folders.count { it.name == "Shop" } },
-            { s.saveSend(text("Note"), null, null); Unit } to { s.vault().sends.count { it.name == "Note" } },
-        )
-        for ((make, count) in makes) {
-            mock.trouble = "hang"
-            mock.troubleSync = true
-            assertTrue(runCatching { make() }.exceptionOrNull() is UncertainException)
-            mock.trouble = null
-            mock.troubleSync = false
-            make()
-            s.sync()
-            assertEquals(1, count())
-        }
-    }
+    private fun note(name: String, text: String) = Item.new(ItemType.NOTE).copy(name = name, notes = text)
 
-    /** A folder made in between doesn't make VaultCtrl forget the item that had no answer. */
-    @Test
-    fun anotherKindOfChangeInBetweenForgetsNothing() {
+    /** Done, no answer, and the sync fails too: it isn't known. */
+    private fun unknown(act: () -> Unit) {
         mock.trouble = "hang"
         mock.troubleSync = true
-        assertTrue(runCatching { s.saveItem(new("New one"), emptyList()) }.exceptionOrNull() is UncertainException)
-        assertTrue(runCatching { s.saveFolder(null, "Shop") }.isFailure)
+        val e = runCatching { act() }.exceptionOrNull()
+        assertTrue("$e", e is UncertainException && !e.synced)
         mock.trouble = null
         mock.troubleSync = false
-        s.saveFolder(null, "Shop")
-        s.saveItem(new("New one"), emptyList())
-        assertEquals(1, s.vault().items.count { it.name == "New one" })
-        assertEquals(1, s.vault().folders.count { it.name == "Shop" })
+    }
+
+    /** The same editor again: one entry, with the newest text. */
+    @Test
+    fun theSameEditorAgainMakesOne() {
+        val d = Draft()
+        unknown { s.saveItem(note("Router", "first"), emptyList(), d) }
+        unknown { s.saveItem(note("Router", "second"), emptyList(), d) }
+        s.saveItem(note("Router in the hut", "third"), emptyList(), d)
+        s.sync()
+        assertEquals(listOf("Router in the hut" to "third"), s.vault().items.filter { it.kind == ItemType.NOTE && it.name.startsWith("Router") }.map { it.name to it.notes })
+        assertTrue(d.isEmpty())
+
+        val f = Draft()
+        unknown { s.saveFolder(null, "Shop", f) }
+        s.saveFolder(null, "Shops", f)
+        assertEquals(listOf("Shops"), s.vault().folders.map { it.name }.filter { it.startsWith("Shop") })
+
+        val t = Draft()
+        unknown { s.saveSend(text("Note"), null, "pw", t) }
+        val r = s.saveSend(text("Note").copy(text = "newest"), null, "", t)
+        s.sync()
+        val n = s.vault().sends.single { it.name == "Note" }
+        assertEquals("newest", n.text)
+        assertFalse(n.hasPassword)
+        assertEquals(n.id, r.id)
+    }
+
+    /** What was typed before stays in the item's password history. */
+    @Test
+    fun theSameEditorAgainKeepsTheEarlierPassword() {
+        val d = Draft()
+        unknown { s.saveItem(new("New one"), emptyList(), d) }
+        val i = s.saveItem(new("New one").copy(login = LoginData(username = "alex", password = "made-up-2")), emptyList(), d)
+        assertEquals("made-up-2", i.login.password)
+        assertEquals(listOf("made-up"), i.history.map { it.password })
+    }
+
+    /** Two notes called the same, the first one's answer lost, then found or not: both stay. */
+    @Test
+    fun anotherEditorNeverTakesOverTheSameName() {
+        mock.trouble = "hang"
+        s.saveItem(note("Wi-Fi", "home"), emptyList(), Draft())
+        mock.trouble = null
+        s.saveItem(note("Wi-Fi", "work"), emptyList(), Draft())
+        // Left while it wasn't known, and started anew.
+        unknown { s.saveItem(note("Wi-Fi", "cabin"), emptyList(), Draft()) }
+        s.saveItem(note("Wi-Fi", "boat"), emptyList(), Draft())
+        s.sync()
+        assertEquals(setOf("home", "work", "cabin", "boat"), s.vault().items.filter { it.name == "Wi-Fi" }.map { it.notes }.toSet())
+
+        unknown { s.saveSend(text("Note").copy(text = "one"), null, null, Draft()) }
+        s.saveSend(text("Note").copy(text = "two"), null, null, Draft())
+        assertEquals(setOf("one", "two"), s.vault().sends.filter { it.name == "Note" }.map { it.text }.toSet())
+    }
+
+    /** The item was changed somewhere else since: it isn't ours to write over any more. */
+    @Test
+    fun anItemChangedElsewhereIsNotTakenOver() {
+        val d = Draft()
+        unknown { s.saveItem(note("Wi-Fi", "mine"), emptyList(), d) }
+        s.sync()
+        s.saveItem(s.vault().items.single { it.name == "Wi-Fi" }.copy(notes = "changed elsewhere"), emptyList())
+        s.saveItem(note("Wi-Fi", "mine again"), emptyList(), d)
+        assertEquals(setOf("changed elsewhere", "mine again"), s.vault().items.filter { it.name == "Wi-Fi" }.map { it.notes }.toSet())
+    }
+
+    /** What was put in the trash meanwhile stays there; the save makes a new item you can see. */
+    @Test
+    fun anItemInTheTrashIsNotTakenOver() {
+        val d = Draft()
+        unknown { s.saveItem(note("Hut", "first"), emptyList(), d) }
+        s.sync()
+        s.trash(s.vault().items.single { it.name == "Hut" }.id)
+        val i = s.saveItem(note("Hut", "second"), emptyList(), d)
+        assertEquals(null, i.deleted)
+        assertEquals(2, s.vault().items.count { it.name == "Hut" })
+    }
+
+    /** A new thing answered with 200 and nothing usable isn't "saved" either. */
+    @Test
+    fun anAnswerWithoutTheItemIsNotSaved() {
+        for (body in listOf("{}", "", "[]", "{\"id\":\"\"}", "{\"id\":\"x\"}")) {
+            mock.trouble = "odd"
+            mock.odd = body
+            for (act in listOf<() -> Unit>({ s.saveItem(new("New one"), emptyList(), Draft()) }, { s.saveFolder(null, "Shop", Draft()) }, { s.saveSend(text("Note"), null, null, Draft()) })) {
+                val e = runCatching { act() }.exceptionOrNull()
+                assertTrue("$body: $e", e is UncertainException && e.why == UncertainException.Why.OTHER)
+            }
+        }
+        assertTrue(s.vault().items.none { it.name == "New one" })
     }
 
     /** No empty attachment or Send stays when the file itself doesn't arrive. */
