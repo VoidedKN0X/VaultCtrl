@@ -211,7 +211,7 @@ class VaultManager(
             val u = store.unlockState()
             if (settings.vaultTimeout == -2L) {
                 keepNeverLock(u.autoWrapped, user)
-            } else if (u.autoWrapped.isNotEmpty()) {
+            } else if (u.autoWrapped.isNotEmpty() && !settingsRepo.unreadable) {
                 if (store.updateUnlock { it.copy(autoWrapped = "") } != null) UnlockKeys.deleteNeverLock()
             }
             // Its key is gone for good, and the vault was opened another way: turned off, as the lock screen said.

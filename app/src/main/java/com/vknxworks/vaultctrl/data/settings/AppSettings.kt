@@ -86,9 +86,18 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val hideRecents = booleanPreferencesKey("hide_recents")
     }
 
+    /** The settings file couldn't be read: [settings] are defaults you didn't choose, so nothing may be deleted on them. */
+    @Volatile var unreadable = false
+        private set
+
     /** The saved settings; if the settings file can't be read, the defaults instead of a crash. */
     private val prefs: Flow<Preferences> = context.appDataStore.data.catch { e ->
-        if (e is IOException) emit(emptyPreferences()) else throw e
+        if (e is IOException) {
+            unreadable = true
+            emit(emptyPreferences())
+        } else {
+            throw e
+        }
     }
 
     private val current = MutableStateFlow(AppSettings())
