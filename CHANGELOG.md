@@ -6,7 +6,7 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 
 ## v0.1.6 (2026-12-25)
 
-Not checked on a phone yet.
+Checked before this release was published, on a Samsung Galaxy S9 with a stand-in server and a made-up vault: updating from 0.1.5 with a PIN, with a wrong PIN still counted, a new start, no server, and the master password after five wrong PINs; a new note whose answer got lost, with and without a sync that worked, saved again from the same page, and with that page closed, VaultCtrl locked or ended in between; a web page as the answer to a new note, which was not in the list afterwards; typed text kept with the phone turned. **Not tried on a phone:** a web page or a lost answer for a deleted item, a folder, a Send or an attachment (only in automatic tests on a PC, and an attachment there only with a file that did not arrive), a real server, a fingerprint, the autofill window, and a vault with two-step login.
 
 ### Fixed
 - **A change only counts as done when the server says so.** When a proxy in front of the server answered with a web page, such as its sign-in page, VaultCtrl took that for "done": an item, a folder or a Send left the list although it was still on the server, and a Send's link kept working. Now it says that a web page came back, and the item stays.
