@@ -407,6 +407,12 @@
     <string name="verify_its_you">Confirmez que c\'est vous</string>
     <string name="new_device_body">Bitwarden ne connaît pas encore ce téléphone et a envoyé un code à %1$s. Saisissez-le pour continuer.</string>
     <string name="err_unreachable">impossible de joindre le serveur</string>
+    <string name="err_no_answer">Le serveur n\'a pas répondu, on ne sait donc pas si cela a été fait.</string>
+    <string name="err_odd_answer">La réponse du serveur ne correspond pas, on ne sait donc pas si cela a été fait.</string>
+    <string name="err_web_page">Une page web est arrivée à la place de la réponse du serveur, cela n\'a donc probablement pas été fait. Un proxy demande-t-il une connexion ?</string>
+    <string name="err_synced_look">Le coffre a été synchronisé : regardez-y avant de recommencer.</string>
+    <string name="err_sync_first">La synchronisation n\'a pas marché non plus : synchronisez et regardez avant de recommencer.</string>
+    <string name="err_file_not_kept">le fichier n\'est pas arrivé en entier, rien n\'a donc été gardé. Réessayez</string>
     <string name="err_wrong_login">Nom d\'utilisateur ou mot de passe incorrect. Réessayez</string>
     <string name="err_bad_address">adresse de serveur non valide</string>
     <string name="err_address_missing">adresse du serveur manquante</string>

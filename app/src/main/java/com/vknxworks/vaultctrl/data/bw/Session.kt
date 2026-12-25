@@ -192,6 +192,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
             store.saveAccount(a)
         }
         store.saveCache(o)
+        mustSync = false
         keys?.user?.copy()?.let { setUserKey(it) }
     }
 
@@ -229,50 +230,115 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
 
     private fun decryptOne(raw: JsonObject): Item = decryptItem(raw, keys ?: throw LockedException())
 
+    // ------------------------------------------------------------------------------- changes
+
+    /** A change had an unknown end and the sync after it failed too: no other change goes out before a sync works. */
+    @Volatile private var mustSync = false
+
+    /**
+     * Runs a change. When it isn't known whether the server carried it out, the vault is synced and [look] says what is
+     * there now: its result when the change was done after all, null when that can't be seen. Never sent again by itself.
+     */
+    private fun <T : Any> change(look: () -> T?, act: () -> T): T {
+        if (mustSync) sync()
+        try {
+            return act()
+        } catch (e: UncertainException) {
+            mustSync = true
+            runCatching { sync() }.onFailure { throw e }
+            return look() ?: throw UncertainException(e.why, synced = true)
+        }
+    }
+
+    /** The JSON object the server gives for a change that worked. */
+    private fun JsonElement?.expected(id: String = "id"): JsonObject =
+        (this as? JsonObject)?.takeIf { it.str(id) != null } ?: throw UncertainException(UncertainException.Why.OTHER)
+
+    /**
+     * The encrypted names of new items, folders and text Sends that got no answer. A name is encrypted anew at every
+     * save, so its exact text says whether that save arrived, also when it does so late.
+     */
+    private val unanswered = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+
+    private fun ids(list: String): Set<String> = rawCopy().arr(list).mapNotNull { it.str("id") }.toSet()
+
+    /** The id of what [name], as it was encrypted for one save, stands on. */
+    private fun arrived(list: String, name: String?): String? = name?.let { n -> rawCopy().arr(list).firstOrNull { it.str("name") == n }?.str("id") }
+
+    /** Before something new is made: the ids of earlier ones that had no answer and are there after all. */
+    private fun late(list: String): Set<String> {
+        if (unanswered[list].isNullOrEmpty()) return emptySet()
+        sync()
+        val names = unanswered.remove(list).orEmpty()
+        return rawCopy().arr(list).filter { it.str("name") in names }.mapNotNull { it.str("id") }.toSet()
+    }
+
+    /** [change] for something new called [name]: remembered when there is no answer. */
+    private fun <T : Any> new(list: String, name: () -> String?, look: () -> T?, act: () -> T): T = try {
+        change(look, act)
+    } catch (e: UncertainException) {
+        name()?.let { n -> unanswered.merge(list, setOf(n)) { a, b -> a + b } }
+        throw e
+    }
+
     // ------------------------------------------------------------------------------- items
 
     /** Creates or updates an item. New organisation items need at least one collection. */
     fun saveItem(item: Item, collections: List<String>): Item {
+        if (item.id.isEmpty()) {
+            val late = late("ciphers")
+            if (late.isNotEmpty()) {
+                vault().items.firstOrNull { it.id in late && it.kind == item.kind && it.orgId.orEmpty() == item.orgId.orEmpty() && it.name == item.name && it.login.username == item.login.username }
+                    ?.let { return saveItem(item.copy(id = it.id, raw = it.raw), collections) }
+            }
+        }
         val keys = keys ?: throw LockedException()
         var body = encryptItem(item, keys)
         // Newer servers check whose keys encrypted it (Vaultwarden requires the field).
         val uid = account().userId
         if (uid.isNotEmpty()) body = body.with("encryptedFor", JsonPrimitive(uid))
-        val res = if (item.id.isEmpty()) {
-            if (!item.orgId.isNullOrEmpty()) {
-                if (collections.isEmpty()) throw ApiException("pick at least one collection")
-                api.call("POST", "/ciphers/create", buildJsonObject { put("cipher", body); put("collectionIds", JsonArray(collections.map(::JsonPrimitive))) })
+        val name = body.str("name")
+        val look = { arrived("ciphers", name)?.let(::rawItem)?.let(::decryptOne) }
+        val act = {
+            val res = if (item.id.isEmpty()) {
+                if (!item.orgId.isNullOrEmpty()) {
+                    if (collections.isEmpty()) throw ApiException("pick at least one collection")
+                    api.call("POST", "/ciphers/create", buildJsonObject { put("cipher", body); put("collectionIds", JsonArray(collections.map(::JsonPrimitive))) })
+                } else {
+                    api.call("POST", "/ciphers", body)
+                }
             } else {
-                api.call("POST", "/ciphers", body)
+                api.call("PUT", "/ciphers/${seg(item.id)}", body)
             }
-        } else {
-            api.call("PUT", "/ciphers/${seg(item.id)}", body)
+            val o = res.expected()
+            updateRaw("ciphers", o.str("id")!!, o)
+            decryptOne(o)
         }
-        val o = res as? JsonObject
-        val id = o.str("id") ?: throw ApiException("the server didn't return the item")
-        updateRaw("ciphers", id, o)
-        return decryptOne(o!!)
+        return if (item.id.isEmpty()) new("ciphers", { name }, look, act) else change(look, act)
     }
 
-    fun setCollections(id: String, collections: List<String>) {
+    fun setCollections(id: String, collections: List<String>) = change(
+        { vault().items.firstOrNull { it.id == id }?.takeIf { it.collectionIds.toSet() == collections.toSet() }?.let { } },
+    ) {
         val res = api.call("PUT", "/ciphers/${seg(id)}/collections_v2", buildJsonObject { put("collectionIds", JsonArray(collections.map(::JsonPrimitive))) })
-        val c = res.obj("cipher")
+        // No item in the answer: it's in no collection you can see any more. Only when the server says so.
+        val c = (res as? JsonObject).obj("cipher")
+        if (c.str("id") == null && (res as? JsonObject).bool("unavailable") != true) throw UncertainException(UncertainException.Why.OTHER)
         updateRaw("ciphers", id, c)
     }
 
     /** To the trash (kept 30 days by the server). */
-    fun trash(id: String) {
+    fun trash(id: String) = change({ if (rawItem(id).let { it == null || it.str("deletedDate") != null }) Unit else null }) {
         api.call("PUT", "/ciphers/${seg(id)}/delete")
         rawItem(id)?.let { updateRaw("ciphers", id, it.with("deletedDate", JsonPrimitive(Dates.isoNow()))) }
+        Unit
     }
 
-    fun restore(id: String) {
-        val res = api.call("PUT", "/ciphers/${seg(id)}/restore")
-        if (res is JsonObject && res.isNotEmpty()) updateRaw("ciphers", id, res)
-        else rawItem(id)?.let { updateRaw("ciphers", id, it.with("deletedDate", JsonNull)) }
+    fun restore(id: String) = change({ rawItem(id)?.takeIf { it.str("deletedDate") == null }?.let { } }) {
+        updateRaw("ciphers", id, api.call("PUT", "/ciphers/${seg(id)}/restore").expected())
     }
 
-    fun deleteForever(id: String) {
+    fun deleteForever(id: String) = change({ if (rawItem(id) == null) Unit else null }) {
         api.call("DELETE", "/ciphers/${seg(id)}")
         updateRaw("ciphers", id, null)
     }
@@ -280,14 +346,22 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
     // ------------------------------------------------------------------------------- folders
 
     fun saveFolder(id: String?, name: String) {
+        if (id == null) {
+            val late = late("folders")
+            if (late.isNotEmpty() && vault().folders.any { it.id in late && it.name == name.trim() }) return
+        }
         val keys = keys ?: throw LockedException()
-        val body = buildJsonObject { put("name", enc(name.trim(), keys.user)) }
-        val res = if (id != null) api.call("PUT", "/folders/${seg(id)}", body) else api.call("POST", "/folders", body)
-        val fid = res.str("id") ?: throw ApiException("the server didn't return the folder")
-        updateRaw("folders", fid, res as JsonObject)
+        val encName = enc(name.trim(), keys.user)
+        val body = buildJsonObject { put("name", encName) }
+        val look = { arrived("folders", encName)?.let { } }
+        val act = {
+            val o = (if (id != null) api.call("PUT", "/folders/${seg(id)}", body) else api.call("POST", "/folders", body)).expected()
+            updateRaw("folders", o.str("id")!!, o)
+        }
+        if (id == null) new("folders", { encName }, look, act) else change(look, act)
     }
 
-    fun deleteFolder(id: String) {
+    fun deleteFolder(id: String) = change({ if (id !in ids("folders")) Unit else null }) {
         api.call("DELETE", "/folders/${seg(id)}")
         updateRaw("folders", id, null)
         // Its items move to "No folder" on the server; do the same here.
@@ -324,7 +398,21 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         }
     }
 
-    fun uploadAttachment(itemId: String, fileName: String, data: ByteArray) {
+    fun uploadAttachment(itemId: String, fileName: String, data: ByteArray) =
+        // The entry is there before the file is, so a sync can't tell whether the file arrived.
+        change({ null }) { sendAttachment(itemId, fileName, data) }
+
+    /** Uploads the file for an entry just made. When that doesn't work the entry goes again, so no empty one stays. */
+    private fun upload(entry: String, send: () -> Unit) {
+        try {
+            send()
+        } catch (e: ApiException) {
+            runCatching { api.call("DELETE", entry) }.onFailure { throw e }
+            throw ApiException("the file didn't arrive, so nothing was kept")
+        }
+    }
+
+    private fun sendAttachment(itemId: String, fileName: String, data: ByteArray) {
         val raw = rawItem(itemId) ?: throw ApiException("item not found")
         val keys = keys ?: throw LockedException()
         val ik = itemKey(raw, keys)
@@ -338,10 +426,10 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
             val res = api.call("POST", "/ciphers/${seg(itemId)}/attachment/v2", buildJsonObject {
                 put("key", encKey); put("fileName", encName); put("fileSize", body.size); put("adminRequest", false)
             })
-            val attId = res.str("attachmentId") ?: throw ApiException("the server didn't accept the attachment")
+            val attId = res.expected("attachmentId").str("attachmentId")!!
             val url = res.str("url") ?: ""
-            if (res.long("fileUploadType") == 1L) api.uploadAzure(url, body)
-            else api.upload("/ciphers/${seg(itemId)}/attachment/${seg(attId)}", encName, body)
+            val entry = "/ciphers/${seg(itemId)}/attachment/${seg(attId)}"
+            upload(entry) { if (res.long("fileUploadType") == 1L) api.uploadAzure(url, body) else api.upload(entry, encName, body) }
             res.obj("cipherResponse")?.let { updateRaw("ciphers", itemId, it) }
             // The answer may predate the upload: fetch the item again.
             runCatching { api.call("GET", "/ciphers/${seg(itemId)}") as? JsonObject }.getOrNull()?.let { if (it.isNotEmpty()) updateRaw("ciphers", itemId, it) }
@@ -351,10 +439,13 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         }
     }
 
-    fun deleteAttachment(itemId: String, attachmentId: String) {
-        api.call("DELETE", "/ciphers/${seg(itemId)}/attachment/${seg(attachmentId)}")
-        runCatching { api.call("GET", "/ciphers/${seg(itemId)}") as? JsonObject }.getOrNull()?.let { if (it.isNotEmpty()) updateRaw("ciphers", itemId, it) }
-    }
+    fun deleteAttachment(itemId: String, attachmentId: String) =
+        change({ if (rawItem(itemId).arr("attachments").none { it.str("id") == attachmentId }) Unit else null }) {
+            // Older servers answer with nothing, newer ones with the item.
+            api.call("DELETE", "/ciphers/${seg(itemId)}/attachment/${seg(attachmentId)}")
+            runCatching { api.call("GET", "/ciphers/${seg(itemId)}") as? JsonObject }.getOrNull()?.let { if (it.isNotEmpty()) updateRaw("ciphers", itemId, it) }
+            Unit
+        }
 
     // ------------------------------------------------------------------------------- Send
 
@@ -366,6 +457,28 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
      * a value sets it, null removes it.
      */
     fun saveSend(s: Send, file: Pair<String, ByteArray>?, password: String?): Send {
+        if (s.id.isEmpty() && s.kind == 0) {
+            val late = late("sends")
+            if (late.isNotEmpty()) {
+                vault().sends.firstOrNull { it.id in late && it.kind == s.kind && it.name == s.name }
+                    ?.let { return saveSend(s.copy(id = it.id, accessId = it.accessId, secret = it.secret, hasPassword = it.hasPassword), file, password) }
+            }
+        }
+        var name: String? = null
+        val look: () -> Send? = {
+            val id = arrived("sends", name)
+            when {
+                id == null -> null
+                // Only the entry of a new file Send: whether the file came can't be seen, so it goes again.
+                s.kind == 1 && s.id.isEmpty() -> null.also { runCatching { api.call("DELETE", "/sends/${seg(id)}"); updateRaw("sends", id, null) } }
+                else -> vault().sends.firstOrNull { it.id == id }?.takeIf { password != null || !it.hasPassword }
+            }
+        }
+        val act = { sendSend(s, file, password) { name = it } }
+        return if (s.id.isEmpty() && s.kind == 0) new("sends", { name }, look, act) else change(look, act)
+    }
+
+    private fun sendSend(s: Send, file: Pair<String, ByteArray>?, password: String?, named: (String) -> Unit): Send {
         val keys = keys ?: throw LockedException()
         val secret = if (s.secret.size == 16) s.secret.copyOf() else Rand.bytes(16)
         val key = SymKey.shareable(secret, "send", "send")
@@ -388,6 +501,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
                 put("password", pw)
                 if (s.kind == 0) put("text", buildJsonObject { put("text", opt(s.text)); put("hidden", s.hidden) })
             }
+            named(body.str("name")!!)
             val res: JsonElement = if (s.id.isEmpty()) {
                 if (s.kind == 1) {
                     val (name, data) = file ?: throw ApiException("pick a file")
@@ -395,9 +509,9 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
                     val encData = encryptBuffer(data, key)
                     body = body.with("file", buildJsonObject { put("fileName", encName) }).with("fileLength", JsonPrimitive(encData.size))
                     val r = api.call("POST", "/sends/file/v2", body)
-                    val send = r.obj("sendResponse") ?: throw ApiException("the server didn't accept the file")
+                    val send = r.obj("sendResponse").expected()
                     val url = r.str("url") ?: ""
-                    if (r.long("fileUploadType") == 1L) api.uploadAzure(url, encData) else api.upload(url, encName, encData)
+                    upload("/sends/${seg(send.str("id")!!)}") { if (r.long("fileUploadType") == 1L) api.uploadAzure(url, encData) else api.upload(url, encName, encData) }
                     send
                 } else {
                     api.call("POST", "/sends", body)
@@ -408,17 +522,16 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
                 val r = api.call("PUT", "/sends/${seg(s.id)}", body)
                 if (password == null && s.hasPassword) api.call("PUT", "/sends/${seg(s.id)}/remove-password") else r
             }
-            val o = res as? JsonObject
-            val id = o.str("id") ?: throw ApiException("the server didn't return the Send")
-            updateRaw("sends", id, o)
-            return decryptSend(o!!, keys.user)
+            val o = res.expected()
+            updateRaw("sends", o.str("id")!!, o)
+            return decryptSend(o, keys.user)
         } finally {
             key.wipe()
             secret.fill(0)
         }
     }
 
-    fun deleteSend(id: String) {
+    fun deleteSend(id: String) = change({ if (id !in ids("sends")) Unit else null }) {
         api.call("DELETE", "/sends/${seg(id)}")
         updateRaw("sends", id, null)
     }

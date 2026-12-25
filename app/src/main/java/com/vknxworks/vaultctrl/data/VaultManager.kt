@@ -24,6 +24,7 @@ import com.vknxworks.vaultctrl.data.settings.AppSettings
 import com.vknxworks.vaultctrl.data.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -540,9 +541,12 @@ class VaultManager(
     /** A change to the vault (save, delete, Send…), on an IO thread, then the decrypted vault again. */
     suspend fun <T> change(block: (Session) -> T): T {
         val s = session ?: throw IllegalStateException("locked")
-        val r = withContext(Dispatchers.IO) { block(s) }
-        refreshVault()
-        return r
+        return try {
+            withContext(Dispatchers.IO) { block(s) }
+        } finally {
+            // Also after a change with an unknown end: it was synced, so the page shows what the server has.
+            withContext(NonCancellable) { refreshVault() }
+        }
     }
 
     // ---------------------------------------------------------------------------------------- Duo

@@ -403,6 +403,12 @@
     <string name="verify_its_you">Bevestig dat jij het bent</string>
     <string name="new_device_body">Bitwarden kent deze telefoon nog niet en heeft een code gemaild naar %1$s. Vul die in om verder te gaan.</string>
     <string name="err_unreachable">kan de server niet bereiken</string>
+    <string name="err_no_answer">De server gaf geen antwoord, dus het is niet bekend of dit gedaan is.</string>
+    <string name="err_odd_answer">Het antwoord van de server klopt niet, dus het is niet bekend of dit gedaan is.</string>
+    <string name="err_web_page">Er kwam een webpagina terug in plaats van het antwoord van de server, dus dit is waarschijnlijk niet gedaan. Vraagt een proxy om in te loggen?</string>
+    <string name="err_synced_look">De kluis is gesynchroniseerd: kijk daar voordat je het opnieuw doet.</string>
+    <string name="err_sync_first">Synchroniseren lukte ook niet: synchroniseer en kijk voordat je het opnieuw doet.</string>
+    <string name="err_file_not_kept">het bestand kwam niet heel aan, dus er is niets bewaard. Probeer het opnieuw</string>
     <string name="err_wrong_login">Gebruikersnaam of wachtwoord is onjuist. Probeer opnieuw</string>
     <string name="err_bad_address">geen geldig serveradres</string>
     <string name="err_address_missing">serveradres ontbreekt</string>

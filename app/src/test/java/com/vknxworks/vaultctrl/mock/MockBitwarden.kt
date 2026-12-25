@@ -107,6 +107,13 @@ class MockBitwarden(port: Int = 0) {
     /** A KDF answer to give instead of the account's (a hostile server). */
     @Volatile var preloginOverride: JsonObject? = null
 
+    /**
+     * What goes wrong with every change: "page" a web page and nothing done, "lost" nothing done and no answer, "hang"
+     * done and no answer, "gateway" done and a proxy's 504. With [troubleSync] a sync gets a page too.
+     */
+    @Volatile var trouble: String? = null
+    @Volatile var troubleSync = false
+
     fun add(a: Account): Account = a.also { accounts[it.email.lowercase()] = it }
 
     fun start(): MockBitwarden = also {
@@ -120,6 +127,10 @@ class MockBitwarden(port: Int = 0) {
     // ------------------------------------------------------------------------------- plumbing
 
     private fun respond(ex: HttpExchange, status: Int, body: JsonElement?) {
+        if (trouble in listOf("hang", "gateway") && ex.requestMethod != "GET" && ex.requestURI.path.startsWith("/api/") && status == 200) {
+            if (trouble == "hang") return ex.close()
+            return bytes(ex, 504, "<html>Gateway timeout</html>".toByteArray())
+        }
         val b = if (body == null) ByteArray(0) else BwJson.encodeToString(JsonElement.serializer(), body).toByteArray()
         ex.responseHeaders.add("Content-Type", "application/json")
         ex.sendResponseHeaders(status, if (b.isEmpty()) -1 else b.size.toLong())
@@ -200,6 +211,11 @@ class MockBitwarden(port: Int = 0) {
             }
             path.startsWith("/api/") || path.startsWith("/files/") -> {
                 val a = bearer(ex) ?: return respond(ex, 401, buildJsonObject { put("message", "Unauthorized") })
+                val t = trouble
+                if ((t == "page" && method != "GET") || (troubleSync && path == "/api/sync")) return bytes(ex, 200, "<!DOCTYPE html><html>Sign in</html>".toByteArray())
+                // Only the file itself: a page instead of an answer.
+                if (t == "upload" && method == "POST" && ex.requestHeaders.getFirst("Content-Type").orEmpty().startsWith("multipart")) return bytes(ex, 200, "<html>Sign in</html>".toByteArray())
+                if (t == "lost" && method != "GET") return ex.close()
                 api(ex, a, method, path, body)
             }
             else -> err(ex, 404, "not found")

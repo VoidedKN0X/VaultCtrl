@@ -436,6 +436,12 @@
     <string name="verify_its_you">Verify it\'s you</string>
     <string name="new_device_body">Bitwarden doesn\'t know this phone yet and e-mailed a code to %1$s. Enter it to continue.</string>
     <string name="err_unreachable">couldn\'t reach the server</string>
+    <string name="err_no_answer">The server gave no answer, so it isn\'t known whether this was done.</string>
+    <string name="err_odd_answer">The server\'s answer doesn\'t fit, so it isn\'t known whether this was done.</string>
+    <string name="err_web_page">A web page came back instead of the server\'s answer, so this probably wasn\'t done. Is a proxy asking you to sign in?</string>
+    <string name="err_synced_look">The vault has been synced: look there before you do it again.</string>
+    <string name="err_sync_first">Syncing didn\'t work either: sync, and look before you do it again.</string>
+    <string name="err_file_not_kept">the file didn\'t arrive whole, so nothing was kept. Try again</string>
     <string name="err_wrong_login">Username or password is incorrect. Try again</string>
     <string name="err_bad_address">not a valid server address</string>
     <string name="err_address_missing">server address missing</string>

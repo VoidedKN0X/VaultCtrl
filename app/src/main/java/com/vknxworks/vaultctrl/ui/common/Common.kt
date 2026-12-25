@@ -46,6 +46,7 @@ import com.vknxworks.vaultctrl.data.bw.ApiException
 import com.vknxworks.vaultctrl.data.bw.CryptoException
 import com.vknxworks.vaultctrl.data.bw.Dates
 import com.vknxworks.vaultctrl.data.bw.OfflineException
+import com.vknxworks.vaultctrl.data.bw.UncertainException
 import com.vknxworks.vaultctrl.data.bw.Totp
 import com.vknxworks.vaultctrl.data.bw.WrongSecretException
 import com.vknxworks.vaultctrl.ui.components.topDivider
@@ -70,14 +71,27 @@ private val ERRORS = mapOf(
     "the server asked for more than the API key" to R.string.err_api_more,
     "no e-mail address in the profile" to R.string.err_no_email,
     "pick at least one collection" to R.string.err_pick_collection,
+    "the file didn't arrive, so nothing was kept" to R.string.err_file_not_kept,
     "pick a file" to R.string.err_pick_file,
     "item not found" to R.string.err_item_not_found,
     "Please update your app to continue using Bitwarden" to R.string.err_update_app,
 )
 
+/** "Couldn't save: …" ([failed]), or only what is known when a change had an unknown end. */
+fun changeError(context: Context, failed: Int, e: Throwable): String =
+    if (e is UncertainException) errorText(context, e) else context.getString(failed, errorText(context, e))
+
 /** A readable error for the screen. */
 fun errorText(context: Context, e: Throwable): String = when (e) {
     is OfflineException -> context.getString(R.string.err_unreachable)
+    is UncertainException -> context.getString(
+        when (e.why) {
+            UncertainException.Why.PAGE -> R.string.err_web_page
+            UncertainException.Why.NO_ANSWER -> R.string.err_no_answer
+            UncertainException.Why.OTHER -> R.string.err_odd_answer
+        },
+    ) + " " +
+        context.getString(if (e.synced) R.string.err_synced_look else R.string.err_sync_first)
     is com.vknxworks.vaultctrl.data.StorageBusyException -> context.getString(R.string.unreadable_busy_title)
     is com.vknxworks.vaultctrl.data.bw.KdfLoweredException -> context.getString(R.string.kdf_lowered_short)
     is WrongSecretException -> context.getString(if (e.message == "wrong PIN") R.string.wrong_pin_plain else if (e.message?.startsWith("this key") == true) R.string.err_stale_key else R.string.wrong_master_password)

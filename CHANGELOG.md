@@ -4,6 +4,17 @@ What changed in each VaultCtrl release. Every release on the [Releases page](htt
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.1.6 (2026-12-25)
+
+Not checked on a phone yet.
+
+### Fixed
+- **A change only counts as done when the server says so.** When a proxy in front of the server answered with a web page, such as its sign-in page, VaultCtrl took that for "done": an item, a folder or a Send left the list although it was still on the server, and a Send's link kept working. Now it says that a web page came back, and the item stays.
+- **A lost answer is no longer "couldn't reach the server".** When a change went out and no answer came, VaultCtrl syncs and looks. If the change is there, it's done; if not, it says that it isn't known and what you typed stays. Until a sync works, no other change is sent. If something new did arrive after all, saving it again changes that one instead of making a second.
+- **Every change goes out once.** The phone's own network code can send some requests again by itself.
+- **No empty attachment or Send stays** when its file couldn't be uploaded: the entry goes again and VaultCtrl says so.
+- The name of a folder that couldn't be saved comes back in the same box.
+
 ## v0.1.5 (2026-12-24)
 
 Checked before this release was published, on a Samsung Galaxy S9 with a stand-in server, a made-up vault and made-up failures of the secure key: updating from 0.1.4 with a PIN, a login and the offline copy, also without a server; ending the app at three steps of the key's move; the key not answering, gone, and back again, with no file changed and the wrong PINs still counted; logging in again after a lost key, ended halfway twice; logging in when the key was lost while logged out, and while it did not answer, with "Try again"; logging out with files set aside; "Never" as vault timeout with its key failing; a damaged account, PIN file and offline copy; a new item, a changed one and a text Send with a shortcut opened over them, and a new item and a Send with the phone turned. **Not seen on a phone with the separate security chip or a fingerprint:** the S9 has no such chip, and no fingerprint was set up. Also not tried: a real server, the autofill window, and a vault with two-step login.

@@ -1,6 +1,7 @@
 package com.vknxworks.vaultctrl.data.bw
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -8,6 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.HttpRetryException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -22,6 +24,18 @@ open class ApiException(message: String, val status: Int = 0) : IOException(mess
 /** The server couldn't be reached at all (no network, wrong address, TLS failure). */
 class OfflineException(message: String, cause: Throwable? = null) : ApiException(message) {
     init { if (cause != null) initCause(cause) }
+}
+
+/**
+ * A change went out, but whether the server carried it out isn't known. [synced]: the vault was synced after that, so
+ * what is on the screen is what the server has.
+ */
+class UncertainException(val why: Why, val synced: Boolean = false) : ApiException(why.text) {
+    enum class Why(val text: String) {
+        NO_ANSWER("the server gave no answer, so it isn't known whether this was done"),
+        PAGE("a web page came back instead of the server's answer"),
+        OTHER("the server's answer doesn't fit, so it isn't known whether this was done"),
+    }
 }
 
 /**
@@ -133,10 +147,22 @@ class Api(val urls: Urls, val deviceId: String, val deviceName: String, private 
 
     class Response(val status: Int, val body: ByteArray) {
         val ok get() = status in 200..299
-        fun json(): JsonElement = runCatching { if (body.isEmpty()) JsonNull else BwJson.parseToJsonElement(body.toString(Charsets.UTF_8)) }.getOrDefault(JsonNull)
+        private val parsed: JsonElement? by lazy {
+            runCatching { if (body.isEmpty()) JsonNull else BwJson.parseToJsonElement(body.toString(Charsets.UTF_8)) }.getOrNull()
+                ?.takeIf { it is JsonObject || it is JsonArray || it is JsonNull }
+        }
+        fun json(): JsonElement = parsed ?: JsonNull
+
+        /**
+         * The answer of a request that worked: JSON, or JsonNull when it's empty. Anything else came from something in
+         * between, such as a proxy's sign-in page, and says nothing about what the server did.
+         */
+        fun answer(): JsonElement = parsed ?: throw UncertainException(UncertainException.Why.PAGE)
     }
 
-    private fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?, contentType: String?, bitwarden: Boolean = true): Response {
+    private fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?, contentType: String?, bitwarden: Boolean = true, change: Boolean = false): Response {
+        // The request went out whole. When no answer comes after that, it isn't known whether it was carried out.
+        var sent = false
         val c = try {
             URL(url).openConnection() as HttpURLConnection
         } catch (e: Exception) {
@@ -157,28 +183,34 @@ class Api(val urls: Urls, val deviceId: String, val deviceName: String, private 
                 c.setRequestProperty("Cache-Control", "no-store")
             }
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
-            if (body != null) {
+            val out = body ?: if (change) ByteArray(0) else null
+            if (out != null) {
                 c.doOutput = true
-                if (contentType != null) c.setRequestProperty("Content-Type", contentType)
-                c.setFixedLengthStreamingMode(body.size)
-                c.outputStream.use { it.write(body) }
+                c.setRequestProperty("Content-Type", contentType ?: "application/json")
+                // Streamed, also when it's empty: a request kept in memory can be sent again by the phone itself.
+                c.setFixedLengthStreamingMode(out.size)
+                c.outputStream.use {
+                    it.write(out)
+                    sent = true
+                }
             }
-            val status = c.responseCode
+            val status = try { c.responseCode } catch (e: HttpRetryException) { e.responseCode() }
             val stream = if (status >= 400) c.errorStream else c.inputStream
-            val out = ByteArrayOutputStream()
+            val answer = ByteArrayOutputStream()
             stream?.use { s ->
                 val buf = ByteArray(16384)
                 while (true) {
                     val n = s.read(buf)
                     if (n < 0) break
-                    out.write(buf, 0, n)
-                    if (out.size() > MAX_BODY) throw ApiException("the answer is too big")
+                    answer.write(buf, 0, n)
+                    if (answer.size() > MAX_BODY) throw ApiException("the answer is too big")
                 }
             }
-            return Response(status, out.toByteArray())
+            return Response(status, answer.toByteArray())
         } catch (e: ApiException) {
             throw e
         } catch (e: IOException) {
+            if (change && sent) throw UncertainException(UncertainException.Why.NO_ANSWER)
             throw OfflineException("couldn't reach the server", e)
         } finally {
             c.disconnect()
@@ -306,7 +338,9 @@ class Api(val urls: Urls, val deviceId: String, val deviceName: String, private 
         var retried = false
         while (true) {
             val token = ensureToken()
-            val r = request(method, url, mapOf("Authorization" to "Bearer $token"), body, contentType)
+            val r = request(method, url, mapOf("Authorization" to "Bearer $token"), body, contentType, change = method != "GET")
+            // A proxy gave up waiting for the server behind it: that may still have done it.
+            if (method != "GET" && (r.status in 502..504 || r.status in 520..524)) throw UncertainException(UncertainException.Why.NO_ANSWER)
             if (r.status == 401 && !retried) {
                 retried = true
                 refresh()
@@ -316,11 +350,11 @@ class Api(val urls: Urls, val deviceId: String, val deviceName: String, private 
         }
     }
 
-    /** An authenticated API call; [path] starts with "/". Returns the JSON answer (JsonNull when empty). */
+    /** An authenticated API call; [path] starts with "/". Returns the JSON answer (JsonNull when empty). A change goes out once. */
     fun call(method: String, path: String, body: JsonElement? = null): JsonElement {
         val r = authed(method, urls.api + path, body?.let(::jsonBody), if (body != null) "application/json" else null)
         if (!r.ok) failure(r)
-        return r.json()
+        return r.answer()
     }
 
     fun sync(): JsonElement = call("GET", "/sync?excludeDomains=true")
@@ -351,14 +385,17 @@ class Api(val urls: Urls, val deviceId: String, val deviceName: String, private 
         val url = if (path.startsWith("http")) path else urls.api + path
         val r = authed("POST", url, out.toByteArray(), "multipart/form-data; boundary=$boundary")
         if (!r.ok) failure(r)
+        r.answer()
     }
 
     /** Uploads to Bitwarden's cloud storage (Azure block blob, "fileUploadType": 1). */
     fun uploadAzure(url: String, data: ByteArray) {
         if (!url.startsWith("https://")) throw ApiException("refused an upload address that isn't https")
         val date = DateTimeFormatter.RFC_1123_DATE_TIME.format(ZonedDateTime.now(ZoneOffset.UTC))
-        val r = request("PUT", url, mapOf("x-ms-blob-type" to "BlockBlob", "x-ms-version" to "2020-04-08", "x-ms-date" to date), data, "application/octet-stream", bitwarden = false)
+        val r = request("PUT", url, mapOf("x-ms-blob-type" to "BlockBlob", "x-ms-version" to "2020-04-08", "x-ms-date" to date), data, "application/octet-stream", bitwarden = false, change = true)
         if (!r.ok) throw ApiException("the storage answered ${r.status}", r.status)
+        // Azure answers a stored file with 201 and nothing in it.
+        if (r.body.isNotEmpty()) throw UncertainException(UncertainException.Why.PAGE)
     }
 
     /** Fetches a website icon from the icon service (only when "Show website icons" is on). */

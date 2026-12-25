@@ -407,6 +407,12 @@
     <string name="verify_its_you">Bestätige, dass du es bist</string>
     <string name="new_device_body">Bitwarden kennt dieses Telefon noch nicht und hat einen Code an %1$s geschickt. Gib ihn ein, um fortzufahren.</string>
     <string name="err_unreachable">Server nicht erreichbar</string>
+    <string name="err_no_answer">Der Server hat nicht geantwortet. Ob das ausgeführt wurde, ist nicht bekannt.</string>
+    <string name="err_odd_answer">Die Antwort des Servers passt nicht. Ob das ausgeführt wurde, ist nicht bekannt.</string>
+    <string name="err_web_page">Statt der Antwort des Servers kam eine Webseite zurück, das wurde also wahrscheinlich nicht ausgeführt. Verlangt ein Proxy eine Anmeldung?</string>
+    <string name="err_synced_look">Der Tresor wurde synchronisiert: Sieh dort nach, bevor du es noch einmal machst.</string>
+    <string name="err_sync_first">Auch das Synchronisieren hat nicht geklappt: Synchronisiere und sieh nach, bevor du es noch einmal machst.</string>
+    <string name="err_file_not_kept">Die Datei kam nicht vollständig an, deshalb wurde nichts behalten. Versuche es noch einmal</string>
     <string name="err_wrong_login">Benutzername oder Passwort ist falsch. Versuche es noch einmal</string>
     <string name="err_bad_address">keine gültige Serveradresse</string>
     <string name="err_address_missing">Serveradresse fehlt</string>

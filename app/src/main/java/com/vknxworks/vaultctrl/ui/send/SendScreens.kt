@@ -50,7 +50,7 @@ import com.vknxworks.vaultctrl.data.bw.Dates
 import com.vknxworks.vaultctrl.data.bw.Send
 import com.vknxworks.vaultctrl.ui.common.ValueRow
 import com.vknxworks.vaultctrl.ui.common.dateText
-import com.vknxworks.vaultctrl.ui.common.errorText
+import com.vknxworks.vaultctrl.ui.common.changeError
 import com.vknxworks.vaultctrl.ui.common.toast
 import com.vknxworks.vaultctrl.ui.components.ChoiceInput
 import com.vknxworks.vaultctrl.ui.components.ConfirmDialog
@@ -203,7 +203,7 @@ fun SendEditScreen(route: SendEditRoute) {
                 toast(context, R.string.send_saved_link_copied)
                 nav.back()
             } catch (e: Exception) {
-                error = context.getString(R.string.couldnt_save, errorText(context, e))
+                error = changeError(context, R.string.couldnt_save, e)
             } finally {
                 busy = false
             }
@@ -270,7 +270,7 @@ fun SendEditScreen(route: SendEditRoute) {
                             s = c.vault.change { it.saveSend(original, null, null) }
                             toast(context, R.string.password_removed)
                         } catch (e: Exception) {
-                            toast(context, context.getString(R.string.couldnt_save, errorText(context, e)))
+                            toast(context, changeError(context, R.string.couldnt_save, e))
                         } finally {
                             busy = false
                         }
@@ -290,7 +290,7 @@ fun SendEditScreen(route: SendEditRoute) {
                     toast(context, R.string.send_deleted)
                     nav.back()
                 } catch (e: Exception) {
-                    toast(context, context.getString(R.string.couldnt_save, errorText(context, e)))
+                    toast(context, changeError(context, R.string.couldnt_save, e))
                 } finally {
                     busy = false
                 }

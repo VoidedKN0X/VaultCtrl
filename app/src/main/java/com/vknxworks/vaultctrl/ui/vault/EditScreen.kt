@@ -51,7 +51,7 @@ import com.vknxworks.vaultctrl.data.bw.ItemType
 import com.vknxworks.vaultctrl.data.bw.Ssh
 import com.vknxworks.vaultctrl.data.bw.Uri
 import com.vknxworks.vaultctrl.data.bw.recordHistory
-import com.vknxworks.vaultctrl.ui.common.errorText
+import com.vknxworks.vaultctrl.ui.common.changeError
 import com.vknxworks.vaultctrl.ui.common.toast
 import com.vknxworks.vaultctrl.ui.components.ChoiceInput
 import com.vknxworks.vaultctrl.ui.components.ConfirmDialog
@@ -141,7 +141,7 @@ fun EditScreen(route: EditRoute) {
                 toast(context, if (isNew) R.string.item_added else R.string.item_saved)
                 nav.back()
             } catch (e: Exception) {
-                error = context.getString(R.string.couldnt_save, errorText(context, e))
+                error = changeError(context, R.string.couldnt_save, e)
             } finally {
                 busy = false
             }

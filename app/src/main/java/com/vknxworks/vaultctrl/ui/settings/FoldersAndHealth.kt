@@ -33,6 +33,7 @@ import com.vknxworks.vaultctrl.R
 import com.vknxworks.vaultctrl.container
 import com.vknxworks.vaultctrl.data.bw.Folder
 import com.vknxworks.vaultctrl.data.bw.Health
+import com.vknxworks.vaultctrl.ui.common.changeError
 import com.vknxworks.vaultctrl.ui.common.errorText
 import com.vknxworks.vaultctrl.ui.common.plural
 import com.vknxworks.vaultctrl.ui.common.toast
@@ -63,14 +64,17 @@ fun FoldersScreen() {
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Folder?>(null) }
     var busy by remember { mutableStateOf(false) }
-    fun run(done: Int, block: (com.vknxworks.vaultctrl.data.bw.Session) -> Unit) {
+    // A name that couldn't be saved comes back in the same box.
+    var unsaved by remember { mutableStateOf<String?>(null) }
+    fun run(done: Int, failed: () -> Unit = {}, block: (com.vknxworks.vaultctrl.data.bw.Session) -> Unit) {
         busy = true
         scope.launch {
             try {
                 c.vault.change(block)
                 toast(context, done)
             } catch (e: Exception) {
-                toast(context, context.getString(R.string.couldnt_save, errorText(context, e)))
+                toast(context, changeError(context, R.string.couldnt_save, e))
+                failed()
             } finally {
                 busy = false
             }
@@ -99,14 +103,16 @@ fun FoldersScreen() {
             }
         }
     }
-    if (adding) NameDialog(stringResource(R.string.new_folder), "", stringResource(R.string.add), onDismiss = { adding = false }) { name ->
+    if (adding) NameDialog(stringResource(R.string.new_folder), unsaved ?: "", stringResource(R.string.add), onDismiss = { adding = false; unsaved = null }) { name ->
         adding = false
-        run(R.string.folder_added) { it.saveFolder(null, name) }
+        unsaved = null
+        run(R.string.folder_added, { unsaved = name; adding = true }) { it.saveFolder(null, name) }
     }
     editing?.let { f ->
-        NameDialog(stringResource(R.string.rename_folder), f.name, stringResource(R.string.rename), onDismiss = { editing = null }) { name ->
+        NameDialog(stringResource(R.string.rename_folder), unsaved ?: f.name, stringResource(R.string.rename), onDismiss = { editing = null; unsaved = null }) { name ->
             editing = null
-            run(R.string.folder_renamed) { it.saveFolder(f.id, name) }
+            unsaved = null
+            run(R.string.folder_renamed, { unsaved = name; editing = f }) { it.saveFolder(f.id, name) }
         }
     }
     deleting?.let { f ->

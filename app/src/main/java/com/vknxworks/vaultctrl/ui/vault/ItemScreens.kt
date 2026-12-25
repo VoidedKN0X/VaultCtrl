@@ -73,6 +73,7 @@ import com.vknxworks.vaultctrl.data.bw.Totp
 import com.vknxworks.vaultctrl.ui.common.TotpRing
 import com.vknxworks.vaultctrl.ui.common.ValueRow
 import com.vknxworks.vaultctrl.ui.common.dateText
+import com.vknxworks.vaultctrl.ui.common.changeError
 import com.vknxworks.vaultctrl.ui.common.errorText
 import com.vknxworks.vaultctrl.ui.common.plural
 import com.vknxworks.vaultctrl.ui.common.rememberTotp
@@ -199,7 +200,7 @@ fun ItemScreen(id: String) {
                 done?.let { toast(context, it) }
                 if (back) nav.back()
             } catch (e: Exception) {
-                toast(context, context.getString(R.string.couldnt_save, errorText(context, e)))
+                toast(context, changeError(context, R.string.couldnt_save, e))
             } finally {
                 busy = false
             }
@@ -217,7 +218,7 @@ fun ItemScreen(id: String) {
                     toast(context, R.string.attachment_added)
                 }
             } catch (e: Exception) {
-                toast(context, context.getString(R.string.couldnt_upload, errorText(context, e)))
+                toast(context, changeError(context, R.string.couldnt_upload, e))
             } finally {
                 busy = false
             }
@@ -523,7 +524,7 @@ private fun AttachmentRow(item: Item, a: Attachment, canEdit: Boolean, guarded: 
                 c.vault.change { it.deleteAttachment(item.id, a.id) }
                 toast(context, R.string.attachment_deleted)
             } catch (e: Exception) {
-                toast(context, context.getString(R.string.couldnt_save, errorText(context, e)))
+                toast(context, changeError(context, R.string.couldnt_save, e))
             } finally {
                 setBusy(false)
             }
