@@ -1,5 +1,10 @@
 package com.vknxworks.vaultctrl.ui.nav
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import com.vknxworks.vaultctrl.data.VaultManager
+import com.vknxworks.vaultctrl.ui.common.errorText
+import com.vknxworks.vaultctrl.ui.common.toast
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
@@ -86,6 +91,24 @@ import com.vknxworks.vaultctrl.ui.vault.ItemListScreen
 import com.vknxworks.vaultctrl.ui.vault.ItemScreen
 import com.vknxworks.vaultctrl.ui.vault.VaultScreen
 
+/** How a sync went, on every page: "Sync now" is on the You page as well. */
+@Composable
+private fun VaultMessages(vault: VaultManager) {
+    val context = LocalContext.current
+    val texts = LocalResources.current
+    LaunchedEffect(Unit) {
+        vault.messages.collect { m ->
+            when (m) {
+                VaultManager.MSG_SYNCED -> toast(context, R.string.vault_synced)
+                VaultManager.MSG_OFFLINE -> toast(context, texts.getString(R.string.couldnt_sync, texts.getString(R.string.err_unreachable)))
+                VaultManager.MSG_SESSION_ENDED -> toast(context, R.string.err_session_ended)
+                VaultManager.MSG_NOT_SAVED -> toast(context, R.string.not_saved)
+                else -> toast(context, texts.getString(R.string.couldnt_sync, errorText(context, Exception(m))))
+            }
+        }
+    }
+}
+
 /** The unlocked app. Locking removes it from the screen entirely, so every screen closes with the keys. */
 @Composable
 fun AppRoot() {
@@ -149,6 +172,8 @@ private fun MainScaffold() {
         settingsHere.known()?.let { vaultHere.timeoutChanged(it.vaultTimeout) }
     }
     com.vknxworks.vaultctrl.ui.components.NotSavedNotice(settingsHere.notSaved)
+
+    VaultMessages(vaultHere)
 
     // After a login with key-stretching settings below Bitwarden's defaults: say so once, with what to do.
     val adviceVault = androidx.compose.ui.platform.LocalContext.current.container.vault

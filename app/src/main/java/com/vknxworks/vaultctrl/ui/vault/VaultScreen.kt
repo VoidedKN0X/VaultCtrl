@@ -28,7 +28,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,12 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vknxworks.vaultctrl.R
 import com.vknxworks.vaultctrl.container
-import com.vknxworks.vaultctrl.data.VaultManager
 import com.vknxworks.vaultctrl.data.bw.Item
 import com.vknxworks.vaultctrl.data.bw.ItemType
-import com.vknxworks.vaultctrl.ui.common.errorText
 import com.vknxworks.vaultctrl.ui.common.plural
-import com.vknxworks.vaultctrl.ui.common.toast
 import com.vknxworks.vaultctrl.ui.common.whenText
 import com.vknxworks.vaultctrl.ui.components.CtrlBottomSheet
 import com.vknxworks.vaultctrl.ui.components.CtrlSquareButton
@@ -82,18 +78,6 @@ fun VaultScreen() {
     val settings by c.settings.settings.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var newSheet by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        c.vault.messages.collect { m ->
-            when (m) {
-                VaultManager.MSG_SYNCED -> toast(context, R.string.vault_synced)
-                VaultManager.MSG_OFFLINE -> toast(context, texts.getString(R.string.couldnt_sync, texts.getString(R.string.err_unreachable)))
-                VaultManager.MSG_SESSION_ENDED -> toast(context, R.string.err_session_ended)
-                VaultManager.MSG_NOT_SAVED -> toast(context, R.string.not_saved)
-                else -> toast(context, texts.getString(R.string.couldnt_sync, errorText(context, Exception(m))))
-            }
-        }
-    }
 
     val v = vault
     val live = remember(v) { v?.items?.filter { it.deleted == null } ?: emptyList() }

@@ -16,6 +16,7 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 - **A setting that couldn't be saved is said**, for example on a full phone. The switch only jumped back, and a restored settings file was reported as restored. A vault timeout or "Never" that couldn't be saved is no longer half set.
 - The PIN keys keep their background while the PIN is checked.
 - An export that can't happen because your settings can't be read no longer leaves an empty file behind.
+- "Sync now" on the You page says how it went. Only the one on the Vault page did.
 - In Settings, the rows with a switch have the same icon tile as the other rows.
 
 ## v0.1.7 (2026-12-26)
