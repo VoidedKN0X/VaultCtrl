@@ -508,7 +508,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
             upload(entry) { if (res.long("fileUploadType") == 1L) api.uploadAzure(url, body) else api.upload(entry, encName, body) }
             res.obj("cipherResponse")?.let { updateRaw("ciphers", itemId, it) }
             // The answer may predate the upload: fetch the item again.
-            runCatching { api.call("GET", "/ciphers/${seg(itemId)}") as? JsonObject }.getOrNull()?.let { if (it.isNotEmpty()) updateRaw("ciphers", itemId, it) }
+            runCatching { api.call("GET", "/ciphers/${seg(itemId)}") as? JsonObject }.getOrNull()?.let { if (it.str("id") == itemId && it.str("name") != null) updateRaw("ciphers", itemId, it) }
         } finally {
             ik.wipe()
             ak.wipe()
@@ -519,7 +519,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         change({ if (rawItem(itemId).arr("attachments").none { it.str("id") == attachmentId }) Unit else null }) {
             // Older servers answer with nothing, newer ones with the item.
             api.call("DELETE", "/ciphers/${seg(itemId)}/attachment/${seg(attachmentId)}")
-            runCatching { api.call("GET", "/ciphers/${seg(itemId)}") as? JsonObject }.getOrNull()?.let { if (it.isNotEmpty()) updateRaw("ciphers", itemId, it) }
+            runCatching { api.call("GET", "/ciphers/${seg(itemId)}") as? JsonObject }.getOrNull()?.let { if (it.str("id") == itemId && it.str("name") != null) updateRaw("ciphers", itemId, it) }
             Unit
         }
 

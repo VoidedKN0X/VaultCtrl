@@ -219,6 +219,11 @@ class MockBitwarden(port: Int = 0) {
                 if (t == "upload" && method == "POST" && ex.requestHeaders.getFirst("Content-Type").orEmpty().startsWith("multipart")) return bytes(ex, 200, "<html>Sign in</html>".toByteArray())
                 if (t == "odd" && method != "GET") return if (odd.isEmpty()) respond(ex, 200, null) else bytes(ex, 200, odd.toByteArray())
                 if (t == "lost" && method != "GET") return ex.close()
+                // Nothing done, and sent on to a page of the same server that says yes.
+                if (t?.startsWith("redirect") == true && method != "GET") {
+                    ex.responseHeaders.add("Location", "$base/api/sync")
+                    return bytes(ex, t.removePrefix("redirect").toInt(), ByteArray(0))
+                }
                 api(ex, a, method, path, body)
             }
             else -> err(ex, 404, "not found")

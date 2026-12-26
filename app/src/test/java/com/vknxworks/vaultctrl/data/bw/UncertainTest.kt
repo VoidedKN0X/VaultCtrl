@@ -63,6 +63,24 @@ class UncertainTest {
         }
     }
 
+    /** A login page in front of the server answers a change with a redirect: it isn't followed, and nothing counts as done. */
+    @Test
+    fun aRedirectIsNeverFollowedOrDone() {
+        for (code in listOf(301, 302, 303, 307, 308)) {
+            down(); up()
+            for ((name, act, done) in changes()) {
+                if (name == "restore") { mock.trouble = null; s.trash(item("Example mail").id) }
+                val was = done()
+                mock.trouble = "redirect$code"
+                val n = mock.log.size
+                assertTrue("$code $name", runCatching { act() }.isFailure)
+                assertEquals("$code $name", was, done())
+                assertEquals("$code $name", 1, sent(n).size)
+                assertEquals("$code $name", emptyList<String>(), mock.log.drop(n).filter { it.startsWith("GET") })
+            }
+        }
+    }
+
     @Test
     fun nothingDoneAndNoAnswerSaysSo() {
         for ((name, act, done) in changes()) {

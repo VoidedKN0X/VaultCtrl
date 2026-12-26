@@ -4,6 +4,22 @@ What changed in each VaultCtrl release. Every release on the [Releases page](htt
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.1.7 (2026-12-26)
+
+Not checked on a phone yet.
+
+### Added
+- **An empty vault from the server no longer costs your last copy.** When a sync says that the vault is empty and this phone still has items, VaultCtrl keeps them aside, sealed, before it takes over the empty vault: the server may have lost its data. The Vault page says so. You can look at the saved copy and copy things from it, or use the server's vault; that is asked again, for it deletes the copy. A copy from before your master password changed opens with the one you had then. Until you choose, a vault timeout with "Log out" only locks, and logging out yourself says that the copy goes too. The copy goes by itself only when every item is back on the server, not older, not in the trash and with its attachments.
+
+### Security
+- **Making the vault easier to open asks for your master password first.** Someone with your open vault in their hands could set a PIN of their own, turn on fingerprint unlock, or choose a longer vault timeout or "Never", and get in again later. The same goes for changing "Log out" to "Lock" and for turning off "Lock with the phone". It works without a server. Making it stricter asks nothing, and what you had already set stays as it is.
+- **After five wrong master passwords in a row the vault locks,** where the open vault asks for it (these settings, and protected items). Then only the master password opens it, not the PIN, the fingerprint or "Never". Nothing is deleted. A password that couldn't be checked doesn't count.
+
+### Fixed
+- **A sync only takes over a whole vault, and only this account's.** An answer without items could pass as a vault and empty the copy on this phone.
+- **An attachment that can't be downloaded no longer costs an earlier file.** VaultCtrl never writes over or deletes the file you picked before it has something to save. The settings export follows the same rule, and it waits until the settings are read: when they can't be, nothing is saved.
+- Sync errors about the vault itself are now shown in your language.
+
 ## v0.1.6 (2026-12-25)
 
 Checked before this release was published, on a Samsung Galaxy S9 with a stand-in server and a made-up vault: updating from 0.1.5 with a PIN, with a wrong PIN still counted, a new start, no server, and the master password after five wrong PINs; a new note whose answer got lost, with and without a sync that worked, saved again from the same page, and with that page closed, VaultCtrl locked or ended in between; a web page as the answer to a new note, which was not in the list afterwards; typed text kept with the phone turned. **Not tried on a phone:** a web page or a lost answer for a deleted item, a folder, a Send or an attachment (only in automatic tests on a PC, and an attachment there only with a file that did not arrive), a real server, a fingerprint, the autofill window, and a vault with two-step login.
