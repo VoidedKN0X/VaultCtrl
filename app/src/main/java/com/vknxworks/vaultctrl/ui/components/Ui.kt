@@ -197,6 +197,15 @@ private fun GroupDividers(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun rowNeedsDivider(): Boolean = LocalInGroup.current
 
+/** The icon of a row, on its tile. */
+@Composable
+private fun IconTile(icon: ImageVector, tint: Color) {
+    Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(PulseColors.Tile), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(18.dp), tint = tint)
+    }
+    Spacer(Modifier.width(14.dp))
+}
+
 @Composable
 fun GroupRow(
     title: String,
@@ -220,10 +229,7 @@ fun GroupRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(PulseColors.Tile), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(18.dp), tint = if (iconTint == CtrlColors.Muted) CtrlColors.Text else iconTint)
-            }
-            Spacer(Modifier.width(14.dp))
+            IconTile(icon, if (iconTint == CtrlColors.Muted) CtrlColors.Text else iconTint)
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = titleColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -265,8 +271,7 @@ fun GroupSwitch(title: String, subtitle: String? = null, checked: Boolean, icon:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, null, Modifier.size(22.dp), tint = CtrlColors.Text)
-            Spacer(Modifier.width(14.dp))
+            IconTile(icon, CtrlColors.Text)
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = CtrlColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
