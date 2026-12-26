@@ -58,6 +58,8 @@ import com.vknxworks.vaultctrl.ui.components.CtrlSquareButton
 import com.vknxworks.vaultctrl.ui.components.Group
 import com.vknxworks.vaultctrl.ui.components.GroupRow
 import com.vknxworks.vaultctrl.ui.components.SectionLabel
+import com.vknxworks.vaultctrl.ui.lock.logOutBody
+import com.vknxworks.vaultctrl.ui.lock.logOutLabel
 import com.vknxworks.vaultctrl.ui.nav.FoldersRoute
 import com.vknxworks.vaultctrl.ui.nav.HealthRoute
 import com.vknxworks.vaultctrl.ui.nav.LocalNavigator
@@ -141,7 +143,7 @@ fun YouScreen() {
             }
         }
     }
-    if (confirmLogout) ConfirmDialog(stringResource(R.string.log_out_q), stringResource(R.string.log_out_body), stringResource(R.string.log_out), { confirmLogout = false }) {
+    if (confirmLogout) ConfirmDialog(stringResource(R.string.log_out_q), logOutBody(c.vault), logOutLabel(c.vault), { confirmLogout = false }) {
         confirmLogout = false
         c.vault.logout()
     }

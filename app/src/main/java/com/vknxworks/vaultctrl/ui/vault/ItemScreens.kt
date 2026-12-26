@@ -106,7 +106,7 @@ fun ItemListScreen(route: ListRoute) {
     val context = LocalContext.current
     val c = context.container
     val nav = LocalNavigator.current
-    val vault by c.vault.vault.collectAsStateWithLifecycle()
+    val vault = shownVault(c.vault, route.copy)
     var query by rememberSaveable { mutableStateOf("") }
     val all = remember(vault, route.filter) { filterItems(vault?.items ?: emptyList(), route.filter) }
     val shown = remember(all, query) { all.filter { it.matches(query) } }
@@ -136,7 +136,7 @@ fun ItemListScreen(route: ListRoute) {
                 }
                 items(shown, key = { it.id }) { item ->
                     Box(Modifier.padding(horizontal = Gutter)) {
-                        if (route.filter == "codes") CodeRow(item) else ItemRow(item) { nav.navigate(ItemRoute(item.id)) }
+                        if (route.filter == "codes") CodeRow(item) else ItemRow(item) { nav.navigate(ItemRoute(item.id, route.copy)) }
                     }
                 }
             }
@@ -168,12 +168,12 @@ private fun CodeRow(item: Item) {
 
 /** One item, with everything it holds, as in the Bitwarden app's item view. */
 @Composable
-fun ItemScreen(id: String) {
+fun ItemScreen(id: String, copy: Boolean = false) {
     val context = LocalContext.current
     val c = context.container
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    val vault by c.vault.vault.collectAsStateWithLifecycle()
+    val vault = shownVault(c.vault, copy)
     val item = vault?.items?.firstOrNull { it.id == id }
     if (item == null) {
         Column(Modifier.fillMaxSize()) {
@@ -190,7 +190,7 @@ fun ItemScreen(id: String) {
     var confirm by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var collections by remember { mutableStateOf(false) }
-    val canEdit = item.edit && !item.broken
+    val canEdit = item.edit && !item.broken && !copy
 
     fun run(done: Int?, back: Boolean = false, block: (com.vknxworks.vaultctrl.data.bw.Session) -> Unit) {
         busy = true
@@ -234,16 +234,17 @@ fun ItemScreen(id: String) {
                 })
                 CtrlSquareButton(Icons.Outlined.Edit, stringResource(R.string.edit), onClick = { guarded { nav.navigate(EditRoute(id = item.id, kind = item.kind)) } })
             }
-            CtrlSquareButton(Icons.Outlined.MoreVert, stringResource(R.string.more), onClick = { menu = true })
+            if (!copy) CtrlSquareButton(Icons.Outlined.MoreVert, stringResource(R.string.more), onClick = { menu = true })
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
             if (item.broken) WarningCard(stringResource(R.string.item_broken), Icons.Outlined.WarningAmber, Modifier.padding(horizontal = Gutter, vertical = 6.dp))
             if (item.deleted != null) Text(stringResource(R.string.in_trash_since, dateText(context, item.deleted)), color = CtrlColors.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = Gutter + 16.dp, vertical = 6.dp))
-            if (!item.edit) Text(stringResource(R.string.read_only), color = CtrlColors.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = Gutter + 16.dp, vertical = 6.dp))
+            if (copy || !item.edit) Text(stringResource(if (copy) R.string.copy_read_only else R.string.read_only), color = CtrlColors.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = Gutter + 16.dp, vertical = 6.dp))
             ItemDetails(item, confirmed, ::guarded)
             if (item.attachments.isNotEmpty() || (canEdit && item.deleted == null)) {
                 Group(stringResource(R.string.attachments)) {
-                    item.attachments.forEach { a -> AttachmentRow(item, a, canEdit, ::guarded) { busy = it } }
+                    // The files themselves were only on the server.
+                    item.attachments.forEach { a -> if (copy) GroupRow(a.fileName.ifEmpty { context.getString(R.string.no_name) }, a.sizeName, icon = Icons.Outlined.AttachFile) else AttachmentRow(item, a, canEdit, ::guarded) { busy = it } }
                     if (canEdit && item.deleted == null) GroupRow(stringResource(R.string.add_attachment), icon = Icons.Outlined.AttachFile, onClick = { c.vault.expectReturn(); pickAttachment.launch(arrayOf("*/*")) })
                 }
             }

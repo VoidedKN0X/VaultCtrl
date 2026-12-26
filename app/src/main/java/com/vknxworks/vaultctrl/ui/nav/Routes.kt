@@ -17,13 +17,16 @@ import kotlinx.serialization.Serializable
 @Serializable data object FoldersRoute
 @Serializable data object HealthRoute
 
+/** "Your server says this vault is empty". */
+@Serializable data object EmptyVaultRoute
+
 /**
  * A filtered list of items: "type:<n>", "folder:<id>", "nofolder", "collection:<id>", "favorites", "trash", "codes",
- * "all" (search results).
+ * "all" (search results). With [copy] from the saved copy, which can only be read.
  */
-@Serializable data class ListRoute(val filter: String, val title: String = "")
+@Serializable data class ListRoute(val filter: String, val title: String = "", val copy: Boolean = false)
 
-@Serializable data class ItemRoute(val id: String)
+@Serializable data class ItemRoute(val id: String, val copy: Boolean = false)
 
 /** The item editor: an existing item ([id]), a new one of [kind], or a clone of [cloneOf]. */
 @Serializable data class EditRoute(val id: String = "", val kind: Int = 1, val cloneOf: String = "", val folderId: String = "")

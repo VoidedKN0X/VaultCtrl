@@ -545,4 +545,18 @@
     <string name="not_kept_disk">VaultCtrl konnte dein Konto nicht auf dieses Telefon schreiben. Du kannst deinen Tresor jetzt benutzen, aber nachdem VaultCtrl beendet wurde, musst du dich erneut anmelden. Prüfe, ob das Telefon freien Speicher hat, und versuche es dann erneut.</string>
     <string name="not_kept_later">Später</string>
     <string name="kept_now">Diese Anmeldung ist jetzt gespeichert</string>
+    <string name="server_vault_empty">Laut deinem Server ist dieser Tresor leer</string>
+    <string name="server_vault_empty_body">VaultCtrl hat die Einträge der letzten Synchronisierung (%1$s) noch. Wenn du den Tresor nicht selbst geleert hast, hat der Server vielleicht seine Daten verloren.</string>
+    <string name="copy_show">Gespeicherte Kopie anzeigen</string>
+    <string name="copy_use_server">Tresor des Servers verwenden</string>
+    <string name="copy_delete_q">Die gespeicherte Kopie löschen? Vielleicht ist es die letzte.</string>
+    <string name="copy_read_only">Gespeicherte Kopie, nur lesen</string>
+    <string name="copy_old_password">Diese Kopie braucht das Master-Passwort, das du damals hattest.</string>
+    <string name="copy_shut">Es gibt eine gespeicherte Kopie der letzten Synchronisierung, aber sie lässt sich gerade nicht öffnen.</string>
+    <string name="log_out_copy">Die gespeicherte Kopie wird auch gelöscht. Vielleicht ist es die letzte.</string>
+    <string name="log_out_and_copy">Abmelden und Kopie löschen</string>
+    <string name="err_not_a_vault">die Antwort des Servers ist kein Tresor</string>
+    <string name="err_other_vault">die Antwort des Servers ist der Tresor eines anderen Kontos</string>
+    <string name="err_copy_already">laut Server ist dieser Tresor leer, und es gibt schon eine gespeicherte Kopie</string>
+    <string name="err_copy_not_saved">laut Server ist dieser Tresor leer, und eine Kopie konnte nicht gespeichert werden</string>
 </resources>

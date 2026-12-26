@@ -289,7 +289,11 @@ class VaultStoreTest {
             now.markSecretUsed(1)
             assertFalse(now.fingerprintAllowed(1))
         }
+        // Nothing was deleted, and the right master password is still what opens the vault.
         val last = start()
+        assertEquals(account, last.loadAccount())
+        assertTrue(last.loadCache().isNotEmpty())
+        assertTrue(last.unlockState().pinSet && last.unlockState().bioWrapped == "finger")
         last.passwordRight()
         assertFalse(start().passwordOnly())
         assertTrue(start().pinAvailable())
@@ -306,5 +310,24 @@ class VaultStoreTest {
         assertTrue(notSaved > 0)
         hw.busy = false
         assertTrue(again.passwordOnly())
+    }
+
+    @Test fun theCopyOfTheVaultIsSealedAndGoesOnlyWhenAsked() {
+        val s = start()
+        s.fill()
+        val c = com.vknxworks.vaultctrl.data.bw.VaultCopy(account, buildJsonObject { put("ciphers", JsonPrimitive("made up copy")) })
+        assertTrue(s.saveCopy(c))
+        assertFalse(disk().values.any { "made up copy" in String(it.toByteArray()) })
+        hw.busy = true
+        val busy = start()
+        assertTrue(busy.hasCopy() && busy.loadCopy() == com.vknxworks.vaultctrl.data.bw.SavedCopy.Shut)
+        assertFalse(busy.saveCopy(c.copy(account = Account())))
+        hw.busy = false
+        assertEquals(c, (start().loadCopy() as com.vknxworks.vaultctrl.data.bw.SavedCopy.Here).copy)
+        assertTrue(start().dropCopy())
+        assertFalse(start().hasCopy())
+        assertTrue(s.saveCopy(c))
+        s.forgetAll()
+        assertFalse(start().hasCopy())
     }
 }

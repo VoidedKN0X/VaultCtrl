@@ -545,4 +545,18 @@
     <string name="not_kept_disk">VaultCtrl n\'a pas pu écrire votre compte sur ce téléphone. Vous pouvez utiliser votre coffre maintenant, mais après la fermeture de VaultCtrl, vous devrez vous reconnecter. Vérifiez que le téléphone a de l\'espace libre, puis réessayez.</string>
     <string name="not_kept_later">Plus tard</string>
     <string name="kept_now">Cette connexion est maintenant enregistrée</string>
+    <string name="server_vault_empty">Votre serveur indique que ce coffre est vide</string>
+    <string name="server_vault_empty_body">VaultCtrl a encore les éléments de la dernière synchronisation (%1$s). Si vous n\'avez pas vidé le coffre vous-même, le serveur a peut-être perdu ses données.</string>
+    <string name="copy_show">Afficher la copie enregistrée</string>
+    <string name="copy_use_server">Utiliser le coffre du serveur</string>
+    <string name="copy_delete_q">Supprimer la copie enregistrée ? C\'est peut-être la dernière.</string>
+    <string name="copy_read_only">Copie enregistrée, lecture seule</string>
+    <string name="copy_old_password">Cette copie demande le mot de passe principal que vous aviez alors.</string>
+    <string name="copy_shut">Il existe une copie enregistrée de la dernière synchronisation, mais elle ne peut pas être ouverte pour l\'instant.</string>
+    <string name="log_out_copy">La copie enregistrée est aussi supprimée. C\'est peut-être la dernière.</string>
+    <string name="log_out_and_copy">Se déconnecter et supprimer la copie</string>
+    <string name="err_not_a_vault">la réponse du serveur n\'est pas un coffre</string>
+    <string name="err_other_vault">la réponse du serveur est le coffre d\'un autre compte</string>
+    <string name="err_copy_already">selon le serveur, ce coffre est vide, et il existe déjà une copie enregistrée</string>
+    <string name="err_copy_not_saved">selon le serveur, ce coffre est vide, et une copie n\'a pas pu être enregistrée</string>
 </resources>

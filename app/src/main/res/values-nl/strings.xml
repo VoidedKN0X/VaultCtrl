@@ -541,4 +541,18 @@
     <string name="not_kept_disk">VaultCtrl kon je account niet op deze telefoon wegschrijven. Je kunt je kluis nu gebruiken, maar nadat VaultCtrl sluit, moet je opnieuw inloggen. Kijk of de telefoon vrije opslagruimte heeft en probeer het dan opnieuw.</string>
     <string name="not_kept_later">Later</string>
     <string name="kept_now">Deze login is nu opgeslagen</string>
+    <string name="server_vault_empty">Volgens je server is deze kluis leeg</string>
+    <string name="server_vault_empty_body">VaultCtrl heeft de items van de laatste synchronisatie (%1$s) nog. Als je de kluis niet zelf hebt leeggemaakt, is de server misschien zijn gegevens kwijt.</string>
+    <string name="copy_show">Bewaarde kopie tonen</string>
+    <string name="copy_use_server">Kluis van de server gebruiken</string>
+    <string name="copy_delete_q">De bewaarde kopie verwijderen? Misschien is het de laatste.</string>
+    <string name="copy_read_only">Bewaarde kopie, alleen lezen</string>
+    <string name="copy_old_password">Deze kopie vraagt het hoofdwachtwoord dat je toen had.</string>
+    <string name="copy_shut">Er is een bewaarde kopie van de laatste synchronisatie, maar die kan nu niet worden geopend.</string>
+    <string name="log_out_copy">De bewaarde kopie gaat ook weg. Misschien is het de laatste.</string>
+    <string name="log_out_and_copy">Uitloggen en kopie verwijderen</string>
+    <string name="err_not_a_vault">het antwoord van de server is geen kluis</string>
+    <string name="err_other_vault">het antwoord van de server is de kluis van een ander account</string>
+    <string name="err_copy_already">volgens de server is deze kluis leeg, en er is al een bewaarde kopie</string>
+    <string name="err_copy_not_saved">volgens de server is deze kluis leeg, en een kopie bewaren is niet gelukt</string>
 </resources>

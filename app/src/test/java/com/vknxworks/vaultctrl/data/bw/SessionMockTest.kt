@@ -28,6 +28,11 @@ class SessionMockTest {
         override fun saveAccount(a: Account) { account = a }
         override fun saveTokens(t: Tokens) { tokens = t }
         override fun saveCache(v: JsonObject) { cache = v }
+        var copy: VaultCopy? = null
+        var full = false
+        override fun loadCopy(): SavedCopy = copy?.let { SavedCopy.Here(it) } ?: SavedCopy.None
+        override fun saveCopy(c: VaultCopy): Boolean = !full.also { if (!it) copy = c }
+        override fun dropCopy(): Boolean = true.also { copy = null }
     }
 
     companion object {
@@ -52,6 +57,11 @@ class SessionMockTest {
         @AfterClass
         @JvmStatic
         fun down() = mock.stop()
+    }
+
+    private fun login(email: String, password: String): Session {
+        val p = Pending.start("self", mock.base, "11111111-2222-4333-8444-555555555555", "Test phone", email, password)
+        return Session.fromLogin(p, (p.login() as Login.Ok).ok, MemStore())
     }
 
     private fun login(email: String, store: Store = MemStore(), device: String = "11111111-2222-4333-8444-555555555555"): Session {
@@ -330,5 +340,117 @@ class SessionMockTest {
         }
         s.sync()
         assertTrue(s.vault().items.isNotEmpty())
+    }
+
+    private fun JsonObject.items(f: (JsonObject) -> JsonObject?) = with("ciphers", kotlinx.serialization.json.JsonArray(arr("ciphers").mapNotNull { f(it as JsonObject) }))
+
+    private fun JsonObject.set(name: String, v: String) = with(name, kotlinx.serialization.json.JsonPrimitive(v))
+
+    @Test
+    fun anEmptyVaultFromTheServerNeverCostsTheCopy() {
+        val store = MemStore()
+        val s = login("alex@example.test", store)
+        val full = store.cache!!
+        val names = s.vault().items.map { it.name }
+        assertTrue(names.isNotEmpty())
+        val none = full.items { null }
+
+        // No room for the copy: nothing changes.
+        store.full = true
+        assertTrue(runCatching { s.applySync(none) }.exceptionOrNull() is ApiException)
+        assertEquals(full, store.cache)
+        store.full = false
+
+        s.applySync(none)
+        assertTrue(s.vault().items.isEmpty())
+        val copy = s.copiedVault()!!
+        assertEquals(names, copy.items.map { it.name })
+        assertEquals("Shared-Pass-42", copy.items.first { it.name == "Family streaming" }.login.password)
+        assertEquals("Work", copy.folders.single().name)
+        assertEquals("Family", copy.collections.single().name)
+
+        // Again empty, and then one new item: the copy stays, also after a restart.
+        s.applySync(none)
+        val one = full.items { o -> o.takeIf { it.str("id") == full.arr("ciphers").first().str("id") } }
+        s.applySync(one)
+        assertNotNull(store.copy)
+        val again = Session.resume(store.account!!, Tokens(), store.cache!!, store, "Test phone")
+        again.unlockWithPassword(PW)
+        assertEquals(names, again.copiedVault()!!.items.map { it.name })
+
+        // Empty once more, with something new on the phone: never over the first copy.
+        val e = runCatching { s.applySync(none) }.exceptionOrNull()
+        assertTrue("$e", e is ApiException)
+        assertEquals(one, store.cache)
+        assertEquals(full, store.copy!!.vault)
+
+        // Everything back: it goes by itself.
+        s.applySync(full)
+        assertNull(store.copy)
+    }
+
+    @Test
+    fun aSyncThatWasEndedAfterSavingTheCopyGoesOn() {
+        val store = MemStore()
+        val s = login("alex@example.test", store)
+        store.copy = VaultCopy(s.account(), store.cache!!)
+        s.applySync(store.cache!!.items { null })
+        assertTrue(s.vault().items.isEmpty())
+        assertNotNull(s.copiedVault())
+    }
+
+    @Test
+    fun theCopyOnlyGoesWhenNothingInItCanBeLost() {
+        fun item(id: String, revision: String?, deleted: String? = null, files: Int = 0) = buildJsonObject {
+            put("id", id)
+            revision?.let { put("revisionDate", it) }
+            deleted?.let { put("deletedDate", it) }
+            put("attachments", kotlinx.serialization.json.JsonArray(List(files) { buildJsonObject { put("id", "f$it") } }))
+        }
+        fun vault(vararg items: JsonObject) = buildJsonObject { put("ciphers", kotlinx.serialization.json.JsonArray(items.toList())) }
+        val old = "2026-12-01T10:00:00.000Z"
+        val new = "2026-12-20T10:00:00.000Z"
+        val copy = vault(item("a", new, files = 2), item("b", old, deleted = old))
+        assertTrue(allBack(copy, vault(item("b", old, deleted = old), item("a", new, files = 2), item("c", old))))
+        assertTrue(allBack(copy, vault(item("a", new, files = 3), item("b", new))))
+        assertFalse(allBack(copy, vault(item("a", new, files = 2))))
+        // From an older backup.
+        assertFalse(allBack(copy, vault(item("a", old, files = 2), item("b", old, deleted = old))))
+        assertFalse(allBack(copy, vault(item("a", new, deleted = new, files = 2), item("b", old))))
+        assertFalse(allBack(copy, vault(item("a", new, files = 1), item("b", old))))
+        assertFalse(allBack(copy, vault(item("a", null, files = 2), item("b", old))))
+        assertFalse(allBack(vault(item("a", null)), vault(item("a", new))))
+    }
+
+    /** Another key for the account, as after a rotation or a new password: the copy still opens with what it had then. */
+    @Test
+    fun theCopyOpensWithTheMasterPasswordOfThen() {
+        val store = MemStore()
+        val s = login("alex@example.test", store)
+        val names = s.vault().items.map { it.name }
+        s.applySync(store.cache!!.items { null })
+        val other = login("new-key@example.test".also { m -> mock.add(MockBitwarden.Account(m, "another password", Kdf.Pbkdf2(5000))) }, "another password")
+        store.account = other.account()
+        val now = Session.resume(other.account(), Tokens(), store.cache!!, store, "Test phone")
+        now.unlockWithPassword("another password")
+        assertNull(now.copiedVault())
+        assertTrue(runCatching { now.copiedVault("another password") }.exceptionOrNull() is WrongSecretException)
+        assertEquals(names, now.copiedVault(PW)!!.items.map { it.name })
+    }
+
+    /** The password was changed on the server: without a sync the phone doesn't know, and the old one keeps working. */
+    @Test
+    fun offlineTheOldMasterPasswordWorksUntilASync() {
+        val store = MemStore()
+        val s = login("alex@example.test", store)
+        val offline = Session.resume(store.account!!, Tokens(), store.cache!!, store, "Test phone")
+        offline.checkPassword(PW).wipe()
+        val key = s.userKey()!!
+        val changed = protectUserKey(kdfKey("changed password", s.account().salt(), s.account().kdf()), key)
+        val profile = (store.cache!!["profile"] as JsonObject).set("key", changed)
+        s.applySync(store.cache!!.with("profile", profile))
+        s.checkPassword("changed password").wipe()
+        assertTrue(runCatching { s.checkPassword(PW) }.exceptionOrNull() is WrongSecretException)
+        offline.checkPassword(PW).wipe()
     }
 }

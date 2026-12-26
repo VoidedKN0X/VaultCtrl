@@ -81,6 +81,7 @@ import com.vknxworks.vaultctrl.ui.theme.islandSource
 import com.vknxworks.vaultctrl.ui.theme.pulseBackground
 import com.vknxworks.vaultctrl.ui.theme.pulseGlow
 import com.vknxworks.vaultctrl.ui.vault.EditScreen
+import com.vknxworks.vaultctrl.ui.vault.EmptyVaultScreen
 import com.vknxworks.vaultctrl.ui.vault.ItemListScreen
 import com.vknxworks.vaultctrl.ui.vault.ItemScreen
 import com.vknxworks.vaultctrl.ui.vault.VaultScreen
@@ -248,7 +249,8 @@ private fun AppNavHost(navController: NavHostController) {
         composable<FoldersRoute> { FoldersScreen() }
         composable<HealthRoute> { HealthScreen() }
         composable<ListRoute> { ItemListScreen(it.toRoute<ListRoute>()) }
-        composable<ItemRoute> { ItemScreen(it.toRoute<ItemRoute>().id) }
+        composable<ItemRoute> { it.toRoute<ItemRoute>().let { r -> ItemScreen(r.id, r.copy) } }
+        composable<EmptyVaultRoute> { EmptyVaultScreen() }
         composable<EditRoute> { EditScreen(it.toRoute<EditRoute>()) }
         composable<SendEditRoute> { SendEditScreen(it.toRoute<SendEditRoute>()) }
     }

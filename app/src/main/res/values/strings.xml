@@ -574,4 +574,18 @@
     <string name="not_kept_disk">VaultCtrl couldn\'t write your account on this phone. You can use your vault now, but after VaultCtrl closes you have to log in again. Check that the phone has free storage, then try again.</string>
     <string name="not_kept_later">Later</string>
     <string name="kept_now">This login is saved now</string>
+    <string name="server_vault_empty">Your server says this vault is empty</string>
+    <string name="server_vault_empty_body">VaultCtrl still has the items from the last sync (%1$s). If you didn\'t empty the vault yourself, the server may have lost its data.</string>
+    <string name="copy_show">Show the saved copy</string>
+    <string name="copy_use_server">Use the server\'s vault</string>
+    <string name="copy_delete_q">Delete the saved copy? It may be the last one.</string>
+    <string name="copy_read_only">Saved copy, read only</string>
+    <string name="copy_old_password">This copy needs the master password you had then.</string>
+    <string name="copy_shut">There is a saved copy from the last sync, and it can\'t be opened now.</string>
+    <string name="log_out_copy">The saved copy goes too. It may be the last one.</string>
+    <string name="log_out_and_copy">Log out and delete the copy</string>
+    <string name="err_not_a_vault">the server\'s answer isn\'t a vault</string>
+    <string name="err_other_vault">the server\'s answer is another account\'s vault</string>
+    <string name="err_copy_already">the server says this vault is empty, and there is a saved copy already</string>
+    <string name="err_copy_not_saved">the server says this vault is empty, and a copy couldn\'t be saved</string>
 </resources>

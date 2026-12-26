@@ -333,13 +333,20 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
     if (confirmLogout) {
         ConfirmDialog(
             title = stringResource(R.string.log_out_q),
-            body = stringResource(R.string.log_out_body),
-            confirm = stringResource(R.string.log_out),
+            body = logOutBody(vm),
+            confirm = logOutLabel(vm),
             onDismiss = { confirmLogout = false },
             onConfirm = { confirmLogout = false; vm.logout() },
         )
     }
 }
+
+/** The question before logging out; a saved copy goes with it, and that is said. */
+@Composable
+fun logOutBody(vm: VaultManager): String = stringResource(R.string.log_out_body) + if (vm.store.hasCopy()) " " + stringResource(R.string.log_out_copy) else ""
+
+@Composable
+fun logOutLabel(vm: VaultManager): String = stringResource(if (vm.store.hasCopy()) R.string.log_out_and_copy else R.string.log_out)
 
 @Composable
 private fun LockHeader(title: String, meta: String, message: String?, isError: Boolean) {
@@ -551,7 +558,7 @@ fun UnreadableScreen(inApp: Boolean = true) {
  * before something that makes unlocking easier. [onOk] runs after the right password.
  */
 @Composable
-fun RepromptDialog(body: Int = R.string.reprompt_body, onDismiss: () -> Unit, onOk: () -> Unit) {
+fun RepromptDialog(body: Int = R.string.reprompt_body, check: (suspend (String) -> VaultManager.Confirmed)? = null, onDismiss: () -> Unit, onOk: () -> Unit) {
     val context = LocalContext.current
     val vm = context.container.vault
     val scope = rememberCoroutineScope()
@@ -560,12 +567,12 @@ fun RepromptDialog(body: Int = R.string.reprompt_body, onDismiss: () -> Unit, on
     var busy by remember { mutableStateOf(false) }
     val wrong = stringResource(R.string.wrong_master_password)
     val notChecked = stringResource(R.string.password_not_checked)
-    fun check() {
+    fun ask() {
         if (busy || pw.isEmpty()) return
         val p = pw
         busy = true
         scope.launch {
-            val r = vm.confirmPassword(p)
+            val r = check?.invoke(p) ?: vm.confirmPassword(p)
             busy = false
             pw = ""
             when (r) {
@@ -590,13 +597,13 @@ fun RepromptDialog(body: Int = R.string.reprompt_body, onDismiss: () -> Unit, on
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
-                    keyboardActions = KeyboardActions(onDone = { check() }),
+                    keyboardActions = KeyboardActions(onDone = { ask() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 error?.let { Text(it, color = CtrlColors.Error, style = MaterialTheme.typography.bodySmall) }
             }
         },
-        confirmButton = { TextButton(onClick = ::check, enabled = !busy) { Text(stringResource(R.string.continue_)) } },
+        confirmButton = { TextButton(onClick = ::ask, enabled = !busy) { Text(stringResource(R.string.continue_)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = CtrlColors.Text) } },
         guard = true,
     )

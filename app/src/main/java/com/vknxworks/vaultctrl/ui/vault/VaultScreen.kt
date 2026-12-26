@@ -129,10 +129,12 @@ fun VaultScreen() {
             }
             return@Column
         }
-        if (live.isEmpty() && v.items.none { it.deleted != null }) {
+        val copy by c.vault.copy.collectAsStateWithLifecycle()
+        if (copy == null && live.isEmpty() && v.items.none { it.deleted != null }) {
             MessageView(Icons.Outlined.Inventory2, stringResource(R.string.vault_empty), stringResource(R.string.vault_empty_body), Modifier.bottomClearance(), stringResource(R.string.new_), onAction = { newSheet = true })
         } else {
             LazyColumn(state = rememberTabListState(VaultRoute), modifier = Modifier.fillMaxSize()) {
+                item { SavedCopyRow() }
                 item {
                     if (account != null && account.lastSync > 0 && !syncing) {
                         Text(stringResource(R.string.synced_when, whenText(account.lastSync)), style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, modifier = Modifier.padding(horizontal = Gutter + 16.dp, vertical = 4.dp))
@@ -201,6 +203,8 @@ fun NewItemSheet(onDismiss: () -> Unit, onPick: (Int) -> Unit) {
 /** Items for a [filter] (see [ListRoute]). */
 fun filterItems(items: List<Item>, filter: String): List<Item> = when {
     filter == "trash" -> items.filter { it.deleted != null }
+    // The saved copy: everything, what was in the trash last.
+    filter == "copy" -> items.sortedBy { it.deleted != null }
     filter == "all" -> items.filter { it.deleted == null }
     filter == "favorites" -> items.filter { it.deleted == null && it.favorite }
     filter == "nofolder" -> items.filter { it.deleted == null && it.folderId == null && it.orgId == null }

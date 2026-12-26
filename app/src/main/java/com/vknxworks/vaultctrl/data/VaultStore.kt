@@ -5,8 +5,10 @@ import com.vknxworks.vaultctrl.data.bw.Account
 import com.vknxworks.vaultctrl.data.bw.BwJson
 import com.vknxworks.vaultctrl.data.bw.Kdf
 import com.vknxworks.vaultctrl.data.bw.KdfGuard
+import com.vknxworks.vaultctrl.data.bw.SavedCopy
 import com.vknxworks.vaultctrl.data.bw.Store
 import com.vknxworks.vaultctrl.data.bw.Tokens
+import com.vknxworks.vaultctrl.data.bw.VaultCopy
 import com.vknxworks.vaultctrl.data.crypto.DataKeyStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
@@ -23,6 +25,7 @@ import java.io.File
  *   server has them);
  * - `tokens.bin`: the access and refresh tokens;
  * - `vault.bin`: the last sync, the offline copy (its items still encrypted with the vault's keys);
+ * - `copy.bin`: only after the server said the vault is empty: the last sync before that, with the account's keys of then;
  * - `unlock.bin`: the user key wrapped by the PIN (Bitwarden's pinKeyEncryptedUserKey), by the fingerprint key and,
  *   with "Never" as timeout, by the never-lock key; and the wrong-PIN count.
  *
@@ -44,6 +47,7 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
     private fun account(b: ByteArray) = decode(b) { BwJson.decodeFromString(Account.serializer(), it) }
     private fun tokens(b: ByteArray) = decode(b) { BwJson.decodeFromString(Tokens.serializer(), it) }
     private fun cache(b: ByteArray) = decode(b) { BwJson.parseToJsonElement(it) as? JsonObject }
+    private fun copy(b: ByteArray) = decode(b) { BwJson.decodeFromString(VaultCopy.serializer(), it) }
     private fun unlock(b: ByteArray) = decode(b) { BwJson.decodeFromString(UnlockState.serializer(), it) }
     private fun map(b: ByteArray) = decode(b) { BwJson.decodeFromString(MapSerializer(String.serializer(), String.serializer()), it) }
 
@@ -53,6 +57,7 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
             ACCOUNT -> account(b)
             TOKENS -> tokens(b)
             CACHE -> cache(b)
+            COPY -> copy(b)
             UNLOCK -> unlock(b)
             else -> map(b)
         } != null
@@ -112,6 +117,22 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
         save(TOKENS, b)
         b.fill(0)
     }
+
+    override fun loadCopy(): SavedCopy = when (val r = read(COPY)) {
+        Reading.Absent -> SavedCopy.None
+        is Reading.Open -> copy(r.plain)?.let { SavedCopy.Here(it) } ?: SavedCopy.Shut
+        is Reading.Shut -> SavedCopy.Shut
+    }
+
+    override fun saveCopy(c: VaultCopy): Boolean = save(COPY, BwJson.encodeToString(VaultCopy.serializer(), c).toByteArray(Charsets.UTF_8))
+
+    override fun dropCopy(): Boolean = synchronized(lock) {
+        files.forget(COPY)
+        !hasCopy()
+    }
+
+    /** A copy from before the server said the vault is empty is kept, whether it opens now or not. */
+    fun hasCopy(): Boolean = files.file(COPY).exists()
 
     override fun saveCache(v: JsonObject) {
         save(CACHE, BwJson.encodeToString(JsonElement.serializer(), v).toByteArray(Charsets.UTF_8))
@@ -297,11 +318,12 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
         const val ACCOUNT = "account.bin"
         const val TOKENS = "tokens.bin"
         const val CACHE = "vault.bin"
+        const val COPY = "copy.bin"
         const val UNLOCK = "unlock.bin"
         const val KDF = "kdf.bin"
         const val BROWSERS = "browsers.bin"
         /** What belongs to the account. The account itself last. */
-        val ALL = listOf(TOKENS, CACHE, UNLOCK, ACCOUNT)
+        val ALL = listOf(TOKENS, CACHE, COPY, UNLOCK, ACCOUNT)
         const val MAX_PIN_FAILURES = 5
         const val MAX_PASSWORD_FAILURES = 5
         const val FINGERPRINT_WINDOW_MS = 72L * 3600 * 1000

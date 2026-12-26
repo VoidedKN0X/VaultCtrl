@@ -73,6 +73,10 @@ private val ERRORS = mapOf(
     "pick at least one collection" to R.string.err_pick_collection,
     "the file didn't arrive, so nothing was kept" to R.string.err_file_not_kept,
     "pick a file" to R.string.err_pick_file,
+    "the server's answer isn't a vault" to R.string.err_not_a_vault,
+    "the server's answer is another account's vault" to R.string.err_other_vault,
+    "the server says this vault is empty, and there is a saved copy already" to R.string.err_copy_already,
+    "the server says this vault is empty, and a copy couldn't be saved" to R.string.err_copy_not_saved,
     "item not found" to R.string.err_item_not_found,
     "Please update your app to continue using Bitwarden" to R.string.err_update_app,
 )

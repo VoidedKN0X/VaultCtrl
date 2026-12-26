@@ -58,6 +58,40 @@ interface Store {
     fun saveAccount(a: Account)
     fun saveTokens(t: Tokens)
     fun saveCache(v: JsonObject)
+
+    fun loadCopy(): SavedCopy
+    /** False: it isn't on the disk. */
+    fun saveCopy(c: VaultCopy): Boolean
+    /** False: it is still there. */
+    fun dropCopy(): Boolean
+}
+
+/**
+ * The vault as it was before the server said that it is empty, with the account's keys as they were then: a server that
+ * was set up anew, or a key rotation, brings other ones, and this copy must still open with its own master password.
+ */
+@Serializable
+data class VaultCopy(val account: Account, val vault: JsonObject)
+
+sealed interface SavedCopy {
+    data object None : SavedCopy
+    class Here(val copy: VaultCopy) : SavedCopy
+    /** It is there and can't be opened now. */
+    data object Shut : SavedCopy
+}
+
+/**
+ * Everything of [copy] is on the server again: each item by its id, in the trash only if it was there already, not older
+ * than the copy's, and with as many attachments. A date that can't be read counts as older.
+ */
+internal fun allBack(copy: JsonObject, now: JsonObject): Boolean {
+    val there = now.arr("ciphers").associateBy { it.str("id") }
+    return copy.arr("ciphers").all { old ->
+        val new = old.str("id")?.let(there::get) ?: return@all false
+        val was = Dates.parse(old.str("revisionDate")) ?: return@all false
+        val then = Dates.parse(new.str("revisionDate")) ?: return@all false
+        then >= was && (new.str("deletedDate") == null || old.str("deletedDate") != null) && new.arr("attachments").size >= old.arr("attachments").size
+    }
 }
 
 /** Waiting between the master password and the server's yes: what the next try needs. */
@@ -143,8 +177,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
     }
 
     /** The user key from the master password (slow; any thread). Throws for a wrong password. */
-    fun checkPassword(password: String): SymKey {
-        val a = account()
+    fun checkPassword(password: String, a: Account = account()): SymKey {
         val mk = kdfKey(password, a.salt(), a.kdf())
         try {
             return decryptUserKey(mk, a.protectedKey)
@@ -164,17 +197,16 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
      * private key (or, without one, something in the offline copy), so a stale key after a key rotation is refused.
      */
     fun unlockWithKey(user: SymKey) {
-        if (!opens(user)) {
+        if (!opens(user, account(), rawCopy())) {
             user.wipe()
             throw WrongSecretException("this key no longer opens the vault: use the master password")
         }
         setUserKey(user)
     }
 
-    private fun opens(user: SymKey): Boolean {
-        val pk = account().privateKey
+    private fun opens(user: SymKey, a: Account, r: JsonObject): Boolean {
+        val pk = a.privateKey
         if (pk != null) return runCatching { decBytes(pk, user).fill(0) }.isSuccess
-        val r = rawCopy()
         val probe = r.arr("folders").firstNotNullOfOrNull { it.str("name") }
             ?: r.arr("ciphers").firstOrNull { it.str("organizationId") == null && it.str("key") == null }?.str("name")
             ?: return true
@@ -195,6 +227,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         // A login starts without an id, so a server that was set up anew works again after logging in.
         if (id.isEmpty() || (mine.isNotEmpty() && id != mine)) throw ApiException("the server's answer is another account's vault")
         synchronized(lock) {
+            keepCopy(o)
             var a = account
             profile.str("email")?.let { a = a.copy(email = it) }
             a = a.copy(
@@ -214,11 +247,43 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         keys?.user?.copy()?.let { setUserKey(it) }
     }
 
+    /**
+     * The server says the vault is empty and the phone still has items: they are kept aside first, for the server may have
+     * lost its data. The copy goes by itself only once nothing in it can be lost any more ([allBack]).
+     */
+    private fun keepCopy(answer: JsonObject) {
+        val old = rawCopy()
+        val saved = store.loadCopy()
+        if (old.arr("ciphers").isNotEmpty() && answer.arr("ciphers").isEmpty()) {
+            // Never over an earlier copy. The same one is from a sync that was ended halfway.
+            if (saved is SavedCopy.Here && saved.copy.vault == old) return
+            if (saved != SavedCopy.None) throw ApiException("the server says this vault is empty, and there is a saved copy already")
+            if (!store.saveCopy(VaultCopy(account(), old))) throw ApiException("the server says this vault is empty, and a copy couldn't be saved")
+        } else if (saved is SavedCopy.Here && allBack(saved.copy.vault, answer)) {
+            store.dropCopy()
+        }
+    }
+
+    /** The user key that opens [copy]: the one in use now, or from the [password] it had then. Null: that one is needed. */
+    private fun copyKey(copy: VaultCopy, password: String?): SymKey? =
+        if (password != null) checkPassword(password, copy.account) else userKey()?.let { k -> if (opens(k, copy.account, copy.vault)) k else null.also { k.wipe() } }
+
+    /** The saved copy, decrypted; null when there is none, or when it needs the master password it had then. */
+    fun copiedVault(password: String? = null): Vault? {
+        val copy = (store.loadCopy() as? SavedCopy.Here)?.copy ?: return null
+        val user = copyKey(copy, password) ?: return null
+        val k = Keys(user, decryptOrgKeys(copy.vault, user, copy.account.privateKey))
+        try {
+            return vaultOf(copy.vault, copy.account, k)
+        } finally {
+            k.wipe()
+        }
+    }
+
     /** Everything decrypted (CPU work: call it off the main thread for big vaults). */
-    fun vault(): Vault {
-        val keys = keys ?: throw LockedException()
-        val r = rawCopy()
-        val a = account()
+    fun vault(): Vault = vaultOf(rawCopy(), account(), keys ?: throw LockedException())
+
+    private fun vaultOf(r: JsonObject, a: Account, keys: Keys): Vault {
         val items = r.arr("ciphers").mapNotNull { it as? JsonObject }.map { decryptItem(it, keys) }.sortedBy { it.name.lowercase() }
         val folders = r.arr("folders").map { f ->
             Folder(f.str("id") ?: "", f.str("name")?.let { n -> runCatching { dec(n, keys.user) }.getOrNull() } ?: "")

@@ -11,6 +11,7 @@ import com.vknxworks.vaultctrl.data.bw.Account
 import com.vknxworks.vaultctrl.data.bw.ApiException
 import com.vknxworks.vaultctrl.data.bw.CryptoException
 import com.vknxworks.vaultctrl.data.bw.OfflineException
+import com.vknxworks.vaultctrl.data.bw.SavedCopy
 import com.vknxworks.vaultctrl.data.bw.Session
 import com.vknxworks.vaultctrl.data.bw.SymKey
 import com.vknxworks.vaultctrl.data.bw.Vault
@@ -60,6 +61,17 @@ class VaultManager(
     private val _vault = MutableStateFlow<Vault?>(null)
     /** Everything decrypted, while unlocked. */
     val vault: StateFlow<Vault?> = _vault
+
+    /** What is kept from before the server said the vault is empty. */
+    data class CopyInfo(val savedAt: Long, val items: Int)
+
+    private val _copy = MutableStateFlow<CopyInfo?>(null)
+    /** There is a saved copy (see [Session.copiedVault]); [CopyInfo.items] is -1 while it can't be opened. */
+    val copy: StateFlow<CopyInfo?> = _copy
+
+    private val _copyVault = MutableStateFlow<Vault?>(null)
+    /** The saved copy, decrypted, while it is being looked at. */
+    val copyVault: StateFlow<Vault?> = _copyVault
 
     private val _syncing = MutableStateFlow(false)
     val syncing: StateFlow<Boolean> = _syncing
@@ -310,13 +322,44 @@ class VaultManager(
     private val confirming = Mutex()
 
     /** Asks the open vault for its master password again, on the phone itself. */
-    suspend fun confirmPassword(password: String): Confirmed = confirming.withLock {
+    suspend fun confirmPassword(password: String): Confirmed = counted { it.checkPassword(password).wipe() }
+
+    /** Opens the saved copy with the key in use now. False: it needs the master password it had then ([openCopy] with it). */
+    suspend fun openCopy(): Boolean = withContext(Dispatchers.Default) {
+        _copyVault.value = runCatching { session?.copiedVault() }.getOrNull()
+        _copyVault.value != null
+    }
+
+    /** Opens the saved copy with the master password it had then. */
+    suspend fun openCopy(password: String): Confirmed = counted { s -> _copyVault.value = s.copiedVault(password) ?: error("no copy") }
+
+    fun closeCopy() {
+        _copyVault.value = null
+    }
+
+    /** You chose the server's vault. False: the copy couldn't be deleted. */
+    suspend fun dropCopy(): Boolean = withContext(Dispatchers.IO) {
+        store.dropCopy().also {
+            if (it) _copyVault.value = null
+            lookForCopy()
+        }
+    }
+
+    private fun lookForCopy() {
+        _copy.value = if (!store.hasCopy()) null else when (val c = store.loadCopy()) {
+            is SavedCopy.Here -> CopyInfo(c.copy.account.lastSync, (c.copy.vault["ciphers"] as? kotlinx.serialization.json.JsonArray)?.size ?: 0)
+            else -> CopyInfo(0, -1)
+        }
+    }
+
+    /** Runs [check], which throws [WrongSecretException] for a wrong master password, and counts it. */
+    private suspend fun counted(check: (Session) -> Unit): Confirmed = confirming.withLock {
         withContext(Dispatchers.Default) {
             val s = session ?: return@withContext Confirmed.NotChecked
             if (store.passwordOnly()) return@withContext tooManyTries()
             val n = store.countPasswordTry()
             try {
-                s.checkPassword(password).wipe()
+                check(s)
                 store.passwordRight()
                 Confirmed.Yes
             } catch (e: WrongSecretException) {
@@ -465,6 +508,7 @@ class VaultManager(
         if (_state.value != State.UNLOCKED) return
         s.lock()
         _vault.value = null
+        _copyVault.value = null
         generatorHistory.value = emptyList()
         clipboard.clearIfOurs()
         cancelTimer()
@@ -479,6 +523,8 @@ class VaultManager(
         session = null
         _notKept.value = null
         _vault.value = null
+        _copy.value = null
+        _copyVault.value = null
         generatorHistory.value = emptyList()
         clipboard.clearIfOurs()
         cancelTimer()
@@ -532,20 +578,26 @@ class VaultManager(
     /** The vault timeout ran out: lock, or log out if that's the chosen action. */
     private fun timeoutNow() {
         if (_state.value != State.UNLOCKED) return
-        if (settings.timeoutAction == "logout") logout() else lock()
+        if (settings.timeoutAction == "logout") logoutByItself() else lock()
     }
+
+    /** Logging out deletes a saved copy that may be the last one: that's only done when asked for, so then it locks. */
+    private fun logoutByItself() = if (store.hasCopy()) lock() else logout()
 
     /** The phone's screen turned off: lock (or log out, with "log out" right away), when chosen. */
     fun onScreenOff() {
         if (!settings.lockWithPhone || _state.value != State.UNLOCKED) return
-        if (settings.timeoutAction == "logout" && settings.vaultTimeout == 0L) logout() else lock()
+        if (settings.timeoutAction == "logout" && settings.vaultTimeout == 0L) logoutByItself() else lock()
     }
 
     // ---------------------------------------------------------------------------------------- sync and changes
 
     suspend fun refreshVault() {
         val s = session ?: return
-        val v = withContext(Dispatchers.Default) { runCatching { s.vault() }.getOrNull() }
+        val v = withContext(Dispatchers.Default) {
+            lookForCopy()
+            runCatching { s.vault() }.getOrNull()
+        }
         if (s.unlocked) _vault.value = v
     }
 

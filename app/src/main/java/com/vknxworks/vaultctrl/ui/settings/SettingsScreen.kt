@@ -125,15 +125,22 @@ fun SettingsScreen() {
                     icon = Icons.Outlined.Fingerprint,
                 ) { on ->
                     if (!on) { c.vault.disableFingerprint(); refresh++; return@GroupSwitch }
-                    val activity = context.findActivity()
-                    val cipher = if (bioAvailable) UnlockKeys.biometricEnrolCipher() else null
-                    if (activity == null || cipher == null) {
-                        toast(context, if (bioAvailable) R.string.fingerprint_setup_failed else R.string.set_up_fingerprint_first)
+                    if (!bioAvailable) {
+                        toast(context, R.string.set_up_fingerprint_first)
                         return@GroupSwitch
                     }
-                    Biometric.prompt(activity, context.getString(R.string.unlock_with_fingerprint), context.getString(R.string.fingerprint_sub), context.getString(R.string.cancel), cipher, onError = { e -> if (e != null) toast(context, e) }) { unlocked ->
-                        if (c.vault.enableFingerprint(unlocked)) toast(context, R.string.fingerprint_on) else toast(context, R.string.fingerprint_setup_failed)
-                        refresh++
+                    // Asked first: a finger added with the phone's own PIN would otherwise get in from then on.
+                    easier = turnOn@{
+                        val activity = context.findActivity()
+                        val cipher = UnlockKeys.biometricEnrolCipher()
+                        if (activity == null || cipher == null) {
+                            toast(context, R.string.fingerprint_setup_failed)
+                            return@turnOn
+                        }
+                        Biometric.prompt(activity, context.getString(R.string.unlock_with_fingerprint), context.getString(R.string.fingerprint_sub), context.getString(R.string.cancel), cipher, onError = { e -> if (e != null) toast(context, e) }) { unlocked ->
+                            if (c.vault.enableFingerprint(unlocked)) toast(context, R.string.fingerprint_on) else toast(context, R.string.fingerprint_setup_failed)
+                            refresh++
+                        }
                     }
                 }
                 GroupChoice(stringResource(R.string.vault_timeout), VAULT_TIMEOUTS.map { it to timeoutLabel(context, it) }, settings.vaultTimeout, icon = Icons.Outlined.Timer) { t ->
