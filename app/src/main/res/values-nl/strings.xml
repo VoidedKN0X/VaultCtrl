@@ -457,6 +457,9 @@
     <string name="lock">Vergrendelen</string>
     <string name="confirm_its_you">Bevestig dat jij het bent</string>
     <string name="reprompt_body">Dit item is beschermd. Vul je hoofdwachtwoord in om verder te gaan.</string>
+    <string name="easier_unlock_body">Vul je hoofdwachtwoord in om te wijzigen hoe VaultCtrl ontgrendelt.</string>
+    <string name="too_many_tries">Te vaak fout. Ontgrendel met je hoofdwachtwoord.</string>
+    <string name="password_not_checked">Het wachtwoord controleren is niet gelukt. Dit telt niet als foute poging.</string>
     <string name="unreadable_title">Kon de bestanden van VaultCtrl niet openen</string>
     <string name="unreadable_body">De bestanden van VaultCtrl zijn verzegeld met een sleutel in de beveiligde hardware van deze telefoon, en de telefoon kan die sleutel niet meer gebruiken. Dat kan na een update van de telefoon gebeuren. Er is niets verwijderd, en VaultCtrl probeert het bij elke start opnieuw.\n\nJe kluis staat op de server: log opnieuw in met je hoofdwachtwoord om hem te downloaden. Daarna stel je de pincode en vingerafdruk opnieuw in. De oude bestanden blijven apart op de telefoon staan.</string>
     <string name="security">Beveiliging</string>

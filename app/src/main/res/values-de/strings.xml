@@ -461,6 +461,9 @@
     <string name="lock">Sperren</string>
     <string name="confirm_its_you">Bestätige, dass du es bist</string>
     <string name="reprompt_body">Dieser Eintrag ist geschützt. Gib dein Master-Passwort ein, um fortzufahren.</string>
+    <string name="easier_unlock_body">Gib dein Master-Passwort ein, um zu ändern, wie VaultCtrl entsperrt wird.</string>
+    <string name="too_many_tries">Zu viele Fehlversuche. Entsperre mit deinem Master-Passwort.</string>
+    <string name="password_not_checked">Das Passwort konnte nicht geprüft werden. Das zählt nicht als Fehlversuch.</string>
     <string name="unreadable_title">VaultCtrls Dateien konnten nicht geöffnet werden</string>
     <string name="unreadable_body">Die Dateien von VaultCtrl sind mit einem Schlüssel in der sicheren Hardware dieses Telefons versiegelt, und das Telefon kann diesen Schlüssel nicht mehr verwenden. Das kann nach einem Update des Telefons passieren. Es wurde nichts gelöscht, und VaultCtrl versucht es bei jedem Start erneut.\n\nDein Tresor liegt auf dem Server: Melde dich mit deinem Master-Passwort erneut an, um ihn herunterzuladen. Danach richtest du PIN und Fingerabdruck neu ein. Die alten Dateien bleiben getrennt auf dem Telefon.</string>
     <string name="security">Sicherheit</string>

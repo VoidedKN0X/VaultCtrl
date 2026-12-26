@@ -490,6 +490,9 @@
     <string name="lock">Lock</string>
     <string name="confirm_its_you">Confirm it\'s you</string>
     <string name="reprompt_body">This item is protected. Enter your master password to continue.</string>
+    <string name="easier_unlock_body">Enter your master password to change how VaultCtrl unlocks.</string>
+    <string name="too_many_tries">Too many wrong tries. Unlock with your master password.</string>
+    <string name="password_not_checked">Couldn\'t check the password. This doesn\'t count as a wrong try.</string>
     <string name="unreadable_title">Couldn\'t open VaultCtrl\'s files</string>
     <string name="unreadable_body">VaultCtrl\'s files are sealed with a key in this phone\'s secure hardware, and the phone can\'t use that key any more. That can happen after a phone update. Nothing was deleted, and VaultCtrl tries again at every start.\n\nYour vault is on the server: log in again with your master password to download it. You then set the PIN and fingerprint again. The old files stay on the phone, set aside.</string>
     <string name="security">Security</string>

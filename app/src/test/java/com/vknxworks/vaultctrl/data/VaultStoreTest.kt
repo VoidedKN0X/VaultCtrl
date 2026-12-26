@@ -268,4 +268,43 @@ class VaultStoreTest {
             for (secret in listOf("alex@example.test", "made up", "wrapped-by-pin")) assertFalse("$name: $secret", secret in text)
         }
     }
+
+    @Test fun wrongMasterPasswordsAreCountedAndOnlyTheRightOneStartsAnew() {
+        val s = start()
+        s.fill()
+        s.updateUnlock { it.copy(pinFailures = 0, bioWrapped = "finger") }
+        s.markSecretUsed(1)
+        assertTrue(s.pinAvailable() && s.fingerprintAllowed(1))
+        repeat(4) { assertEquals(it + 1, s.countPasswordTry()) }
+        assertFalse(s.passwordOnly())
+        // One that couldn't be checked doesn't count.
+        assertEquals(5, s.countPasswordTry())
+        s.uncountPasswordTry()
+        assertFalse(s.passwordOnly())
+        assertEquals(5, s.countPasswordTry())
+        for (now in listOf(s, start())) {
+            assertTrue(now.passwordOnly())
+            assertFalse(now.pinAvailable())
+            // The right PIN, or a new fingerprint, doesn't start the count anew.
+            now.markSecretUsed(1)
+            assertFalse(now.fingerprintAllowed(1))
+        }
+        val last = start()
+        last.passwordRight()
+        assertFalse(start().passwordOnly())
+        assertTrue(start().pinAvailable())
+    }
+
+    @Test fun triesThatCannotBeSavedStillCountWhileTheAppRuns() {
+        val s = start()
+        s.fill()
+        hw.busy = true
+        // Its files don't open now, so nothing can be written down.
+        val again = start()
+        repeat(5) { again.countPasswordTry() }
+        assertTrue(again.passwordOnly())
+        assertTrue(notSaved > 0)
+        hw.busy = false
+        assertTrue(again.passwordOnly())
+    }
 }

@@ -228,7 +228,29 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
     fun pinPersistent(): Boolean = unlockState().pinProtected.isNotEmpty()
 
     /** Whether the PIN can unlock now (set, its key available, fewer than 5 wrong PINs). */
-    fun pinAvailable(): Boolean = pinProtected() != null && unlockState().pinFailures < MAX_PIN_FAILURES
+    fun pinAvailable(): Boolean = pinProtected() != null && unlockState().pinFailures < MAX_PIN_FAILURES && !passwordOnly()
+
+    /** The count of [UnlockState.passwordFailures] while the app runs: with a full phone it can't be saved, and tries would be free. */
+    @Volatile private var memoryTries = 0
+
+    private fun passwordTries(): Int = maxOf(memoryTries, unlockState().passwordFailures)
+
+    /** Too many wrong master passwords: PIN, fingerprint and the copy for "Never" open nothing until the right one was used. */
+    fun passwordOnly(): Boolean = passwordTries() >= MAX_PASSWORD_FAILURES
+
+    /** Counts a try before it's checked, so ending the app meanwhile doesn't give a free one. The count with this try. */
+    fun countPasswordTry(): Int = synchronized(lock) { (passwordTries() + 1).also(::setPasswordTries) }
+
+    /** The try of [countPasswordTry] couldn't be checked: it doesn't count. */
+    fun uncountPasswordTry() = synchronized(lock) { setPasswordTries((passwordTries() - 1).coerceAtLeast(0)) }
+
+    /** The right master password was used. */
+    fun passwordRight() = synchronized(lock) { if (passwordTries() > 0) setPasswordTries(0) }
+
+    private fun setPasswordTries(n: Int) {
+        memoryTries = n
+        updateUnlock(renew = n == 0) { it.copy(passwordFailures = n) }
+    }
 
     /** The master password or PIN was just used: the fingerprint may be used for the next 72 hours. */
     fun markSecretUsed(bootCount: Int) {
@@ -239,7 +261,7 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
     fun fingerprintAllowed(bootCount: Int): Boolean {
         val u = unlockState()
         val now = clock()
-        return u.bioWrapped.isNotEmpty() && u.secretUsedAt > 0 && u.secretUsedBoot == bootCount && now >= u.secretUsedAt && now - u.secretUsedAt < FINGERPRINT_WINDOW_MS
+        return u.bioWrapped.isNotEmpty() && !passwordOnly() && u.secretUsedAt > 0 && u.secretUsedBoot == bootCount && now >= u.secretUsedAt && now - u.secretUsedAt < FINGERPRINT_WINDOW_MS
     }
 
     /**
@@ -250,6 +272,7 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
     fun forgetAll() = synchronized(lock) {
         for (name in ALL) files.forget(name)
         memoryPin = null
+        memoryTries = 0
     }
 
     /** Finishes a [forgetAll] the app was ended in. */
@@ -280,6 +303,7 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
         /** What belongs to the account. The account itself last. */
         val ALL = listOf(TOKENS, CACHE, UNLOCK, ACCOUNT)
         const val MAX_PIN_FAILURES = 5
+        const val MAX_PASSWORD_FAILURES = 5
         const val FINGERPRINT_WINDOW_MS = 72L * 3600 * 1000
     }
 }
@@ -296,6 +320,8 @@ data class UnlockState(
     val pinEncrypted: String = "",
     val pinLength: Int = 0,
     val pinFailures: Int = 0,
+    /** Wrong master passwords in a row where the open vault asked for it again. Only the right one sets it back. */
+    val passwordFailures: Int = 0,
     /** The user key wrapped by the fingerprint-bound Keystore key (IV ‖ ciphertext, base64). */
     val bioWrapped: String = "",
     /** The user key wrapped by the never-lock Keystore key ("Never" as timeout). */

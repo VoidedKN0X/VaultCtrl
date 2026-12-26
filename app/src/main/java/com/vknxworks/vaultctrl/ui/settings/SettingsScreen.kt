@@ -56,6 +56,7 @@ import com.vknxworks.vaultctrl.container
 import com.vknxworks.vaultctrl.data.crypto.UnlockKeys
 import com.vknxworks.vaultctrl.data.settings.AppSettings
 import com.vknxworks.vaultctrl.data.settings.CLIPBOARD_CLEARS
+import com.vknxworks.vaultctrl.data.settings.SettingsBackups
 import com.vknxworks.vaultctrl.data.settings.VAULT_TIMEOUTS
 import com.vknxworks.vaultctrl.ui.common.toast
 import com.vknxworks.vaultctrl.ui.components.CtrlAlertDialog
@@ -69,6 +70,7 @@ import com.vknxworks.vaultctrl.ui.lock.Biometric
 import com.vknxworks.vaultctrl.ui.lock.GuardWindow
 import com.vknxworks.vaultctrl.ui.lock.PIN_MAX
 import com.vknxworks.vaultctrl.ui.lock.PIN_MIN
+import com.vknxworks.vaultctrl.ui.lock.RepromptDialog
 import com.vknxworks.vaultctrl.ui.lock.findActivity
 import com.vknxworks.vaultctrl.ui.theme.CtrlColors
 import com.vknxworks.vaultctrl.ui.theme.PulseAccent
@@ -100,6 +102,8 @@ fun SettingsScreen() {
     LaunchedEffect(lifecycle) { lifecycle.currentStateFlow.collect { if (it == Lifecycle.State.RESUMED) refresh++ } }
     val u = remember(refresh) { c.store.unlockState() }
     var pinDialog by remember { mutableStateOf(false) }
+    // What makes the vault easier to open waits here for the master password. Making it stricter asks nothing.
+    var easier by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(stringResource(R.string.settings))
@@ -111,7 +115,7 @@ fun SettingsScreen() {
                     checked = u.pinSet,
                     icon = Icons.Outlined.Pin,
                 ) { on ->
-                    if (on) pinDialog = true else { c.vault.disablePin(); refresh++ }
+                    if (on) easier = { pinDialog = true } else { c.vault.disablePin(); refresh++ }
                 }
                 val bioAvailable = remember { Biometric.available(context) }
                 GroupSwitch(
@@ -133,12 +137,21 @@ fun SettingsScreen() {
                     }
                 }
                 GroupChoice(stringResource(R.string.vault_timeout), VAULT_TIMEOUTS.map { it to timeoutLabel(context, it) }, settings.vaultTimeout, icon = Icons.Outlined.Timer) { t ->
-                    set { it.copy(vaultTimeout = t) }
-                    c.vault.timeoutChanged(t)
-                    if (t == -2L) toast(context, R.string.never_lock_warning)
+                    val change = {
+                        set { it.copy(vaultTimeout = t) }
+                        c.vault.timeoutChanged(t)
+                        if (t == -2L) toast(context, R.string.never_lock_warning)
+                    }
+                    if (SettingsBackups.looseness(t) > SettingsBackups.looseness(settings.vaultTimeout)) easier = change else change()
                 }
-                GroupChoice(stringResource(R.string.vault_timeout_action), listOf("lock" to stringResource(R.string.lock), "logout" to stringResource(R.string.log_out)), settings.timeoutAction, icon = Icons.AutoMirrored.Outlined.Logout) { a -> set { it.copy(timeoutAction = a) } }
-                GroupSwitch(stringResource(R.string.lock_with_phone), stringResource(R.string.lock_with_phone_sub), checked = settings.lockWithPhone, icon = Icons.Outlined.ScreenLockPortrait) { on -> set { it.copy(lockWithPhone = on) } }
+                GroupChoice(stringResource(R.string.vault_timeout_action), listOf("lock" to stringResource(R.string.lock), "logout" to stringResource(R.string.log_out)), settings.timeoutAction, icon = Icons.AutoMirrored.Outlined.Logout) { a ->
+                    val change = { set { it.copy(timeoutAction = a) } }
+                    if (a == "lock" && settings.timeoutAction != "lock") easier = change else change()
+                }
+                GroupSwitch(stringResource(R.string.lock_with_phone), stringResource(R.string.lock_with_phone_sub), checked = settings.lockWithPhone, icon = Icons.Outlined.ScreenLockPortrait) { on ->
+                    val change = { set { it.copy(lockWithPhone = on) } }
+                    if (on) change() else easier = change
+                }
                 GroupChoice(stringResource(R.string.clear_clipboard), CLIPBOARD_CLEARS.map { s -> s to clipLabel(context, s) }, settings.clipboardClear, icon = Icons.Outlined.ContentPaste) { s -> set { it.copy(clipboardClear = s) } }
             }
 
@@ -163,6 +176,12 @@ fun SettingsScreen() {
             }
 
             BackupGroup()
+        }
+    }
+    easier?.let { change ->
+        RepromptDialog(R.string.easier_unlock_body, onDismiss = { easier = null }) {
+            easier = null
+            change()
         }
     }
     if (pinDialog) PinDialog(settings.pinNeedsPasswordOnRestart, onDismiss = { pinDialog = false }) { pin, askAfterRestart ->

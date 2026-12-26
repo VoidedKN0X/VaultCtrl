@@ -189,7 +189,7 @@ class VaultManager(
 
     /** "Never" as timeout: the user key comes back from the Keystore at start. */
     private fun tryNeverLock(s: Session): Boolean {
-        if (settings.vaultTimeout != -2L) return false
+        if (settings.vaultTimeout != -2L || store.passwordOnly()) return false
         val w = store.unlockState().autoWrapped.takeIf { it.isNotEmpty() } ?: return false
         val b = (UnlockKeys.neverLockOpen(w) as? UnlockKeys.NeverLock.Open)?.key ?: return false
         return try {
@@ -248,7 +248,10 @@ class VaultManager(
     /** Just logged in with the master password: open the vault and sync it. */
     suspend fun loggedIn(s: Session) {
         session = s
-        withContext(Dispatchers.IO) { checkKept() }
+        withContext(Dispatchers.IO) {
+            checkKept()
+            store.passwordRight()
+        }
         settingsRepo.update { it.copy(lastEmail = s.account().email, lastRegion = s.account().region, lastServer = s.account().base) }
         unlocked(withSecret = true)
         if (!settings.syncOnUnlock) sync(quiet = true)
@@ -283,6 +286,7 @@ class VaultManager(
         val s = session ?: return@withContext UnlockError.NO_ACCOUNT
         try {
             s.unlockWithPassword(password)
+            store.passwordRight()
             unlocked(withSecret = true)
             null
         } catch (e: WrongSecretException) {
@@ -292,7 +296,43 @@ class VaultManager(
         }
     }
 
-    enum class UnlockError { WRONG, NO_ACCOUNT, UNSUPPORTED, PIN_LIMIT, PIN_UNAVAILABLE, PIN_NOT_COUNTED, BUSY }
+    enum class UnlockError { WRONG, NO_ACCOUNT, UNSUPPORTED, PIN_LIMIT, PASSWORD_LIMIT, PIN_UNAVAILABLE, PIN_NOT_COUNTED, BUSY }
+
+    sealed class Confirmed {
+        data object Yes : Confirmed()
+        data object Wrong : Confirmed()
+        /** Too many wrong tries: the vault locks, and only the master password opens it. */
+        data object Limit : Confirmed()
+        /** The password couldn't be checked, for example without enough memory: that isn't a wrong try. */
+        data object NotChecked : Confirmed()
+    }
+
+    private val confirming = Mutex()
+
+    /** Asks the open vault for its master password again, on the phone itself. */
+    suspend fun confirmPassword(password: String): Confirmed = confirming.withLock {
+        withContext(Dispatchers.Default) {
+            val s = session ?: return@withContext Confirmed.NotChecked
+            if (store.passwordOnly()) return@withContext tooManyTries()
+            val n = store.countPasswordTry()
+            try {
+                s.checkPassword(password).wipe()
+                store.passwordRight()
+                Confirmed.Yes
+            } catch (e: WrongSecretException) {
+                if (n >= VaultStore.MAX_PASSWORD_FAILURES) tooManyTries() else Confirmed.Wrong
+            } catch (e: Throwable) {
+                store.uncountPasswordTry()
+                Confirmed.NotChecked
+            }
+        }
+    }
+
+    private fun tooManyTries(): Confirmed {
+        // Not on the asking page's own scope: the vault locks also when that page is closed meanwhile.
+        scope.launch(Dispatchers.Main) { lock() }
+        return Confirmed.Limit
+    }
 
     sealed class PinResult {
         data object Ok : PinResult()
@@ -314,6 +354,7 @@ class VaultManager(
             return withContext(Dispatchers.Default) {
                 // Tries that can't be read, or a try that can't be written down: no PIN is checked at all.
                 val known = store.unlockStateOrNull() ?: return@withContext PinResult.Refused(UnlockError.PIN_NOT_COUNTED)
+                if (store.passwordOnly()) return@withContext PinResult.Refused(UnlockError.PASSWORD_LIMIT)
                 if (known.pinFailures >= VaultStore.MAX_PIN_FAILURES) return@withContext PinResult.Refused(UnlockError.PIN_LIMIT)
                 val s = session ?: return@withContext PinResult.Refused(UnlockError.NO_ACCOUNT)
                 val wrapped = store.pinProtected() ?: return@withContext PinResult.Refused(UnlockError.PIN_UNAVAILABLE)

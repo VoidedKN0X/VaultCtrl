@@ -99,7 +99,7 @@ object SettingsBackups {
     }
 
     /** How long each timeout keeps the vault open, for "only stricter": shorter is stricter, "Never" the loosest. */
-    private fun looseness(t: Long): Long = when (t) {
+    internal fun looseness(t: Long): Long = when (t) {
         -1L -> Long.MAX_VALUE - 1
         -2L -> Long.MAX_VALUE
         else -> t

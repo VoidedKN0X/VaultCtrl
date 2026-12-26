@@ -306,4 +306,29 @@ class SessionMockTest {
         r.unlockWithPassword(PW)
         assertTrue(r.vault().items.any { it.name == "Family streaming" })
     }
+
+    @Test
+    fun onlyThisAccountsWholeVaultReplacesTheCopy() {
+        val store = MemStore()
+        val s = login("alex@example.test", store)
+        val before = store.cache!!
+        fun answer(text: String) = BwJson.parseToJsonElement(text)
+        val id = s.account().userId
+        assertTrue(id.isNotEmpty())
+        for (bad in listOf(
+            "null", "[]", "{}", """{"message":"error"}""", """{"ciphers":[]}""", """{"profile":{"id":"$id"}}""",
+            """{"ciphers":null,"profile":{"id":"$id"}}""", """{"ciphers":{},"profile":{"id":"$id"}}""", """{"ciphers":[],"profile":[]}""",
+            """{"ciphers":[],"profile":{}}""", """{"ciphers":[],"profile":{"id":"another"}}""",
+        )) {
+            try {
+                s.applySync(answer(bad))
+                fail(bad)
+            } catch (e: ApiException) {
+                assertEquals(bad, before, store.cache)
+                assertEquals(bad, id, s.account().userId)
+            }
+        }
+        s.sync()
+        assertTrue(s.vault().items.isNotEmpty())
+    }
 }

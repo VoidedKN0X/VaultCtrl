@@ -461,6 +461,9 @@
     <string name="lock">Verrouiller</string>
     <string name="confirm_its_you">Confirmez que c\'est vous</string>
     <string name="reprompt_body">Cet élément est protégé. Saisissez votre mot de passe principal pour continuer.</string>
+    <string name="easier_unlock_body">Saisissez votre mot de passe principal pour modifier le déverrouillage de VaultCtrl.</string>
+    <string name="too_many_tries">Trop d\'essais incorrects. Déverrouillez avec votre mot de passe principal.</string>
+    <string name="password_not_checked">Impossible de vérifier le mot de passe. Cela ne compte pas comme un essai incorrect.</string>
     <string name="unreadable_title">Impossible d\'ouvrir les fichiers de VaultCtrl</string>
     <string name="unreadable_body">Les fichiers de VaultCtrl sont scellés avec une clé dans le matériel sécurisé de ce téléphone, et le téléphone ne peut plus utiliser cette clé. Cela peut arriver après une mise à jour du téléphone. Rien n\'a été supprimé, et VaultCtrl réessaie à chaque démarrage.\n\nVotre coffre est sur le serveur : reconnectez-vous avec votre mot de passe principal pour le télécharger. Vous configurerez ensuite de nouveau le code PIN et l\'empreinte. Les anciens fichiers restent à part sur le téléphone.</string>
     <string name="security">Sécurité</string>

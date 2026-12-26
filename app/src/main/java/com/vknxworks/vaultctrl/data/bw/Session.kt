@@ -185,10 +185,15 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
 
     fun sync() = applySync(api.sync())
 
-    private fun applySync(v: JsonElement) {
+    internal fun applySync(v: JsonElement) {
+        // This replaces the whole copy on the phone: anything that isn't surely this account's vault is refused.
         val o = v as? JsonObject ?: throw ApiException("the server's answer isn't a vault")
-        if (o.field("ciphers") == null && o.field("profile") == null) throw ApiException("the server's answer isn't a vault")
-        val profile = o.obj("profile")
+        val profile = o.field("profile") as? JsonObject
+        if (o.field("ciphers") !is JsonArray || profile == null) throw ApiException("the server's answer isn't a vault")
+        val id = profile.str("id").orEmpty()
+        val mine = account().userId
+        // A login starts without an id, so a server that was set up anew works again after logging in.
+        if (id.isEmpty() || (mine.isNotEmpty() && id != mine)) throw ApiException("the server's answer is another account's vault")
         synchronized(lock) {
             var a = account
             profile.str("email")?.let { a = a.copy(email = it) }

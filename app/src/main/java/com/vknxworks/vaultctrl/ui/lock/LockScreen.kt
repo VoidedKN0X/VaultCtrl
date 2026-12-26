@@ -201,6 +201,7 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
         mutableStateOf<Pair<String, Boolean>?>(
             when {
                 vm.unlockDamaged() -> unlockDamaged to true
+                vm.store.passwordOnly() -> context.getString(R.string.too_many_tries) to true
                 vm.copyDamaged -> copyDamaged to false
                 !vm.store.pinAvailable() && u.pinSet && u.pinFailures >= 5 -> context.getString(R.string.too_many_pins) to false
                 !vm.store.pinAvailable() && u.pinSet -> context.getString(R.string.pin_after_restart) to false
@@ -282,6 +283,7 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
                     message = context.getString(
                         when (r.why) {
                             VaultManager.UnlockError.PIN_LIMIT -> R.string.too_many_pins
+                            VaultManager.UnlockError.PASSWORD_LIMIT -> R.string.too_many_tries
                             VaultManager.UnlockError.PIN_NOT_COUNTED -> R.string.pin_not_counted
                             else -> R.string.use_your_master_password
                         },
@@ -545,27 +547,33 @@ fun UnreadableScreen(inApp: Boolean = true) {
 }
 
 /**
- * Asks for the master password again before showing or copying an item's secrets ("Master password re-prompt").
- * [onOk] runs after the right password.
+ * Asks for the master password again: before showing or copying an item's secrets ("Master password re-prompt"), or
+ * before something that makes unlocking easier. [onOk] runs after the right password.
  */
 @Composable
-fun RepromptDialog(onDismiss: () -> Unit, onOk: () -> Unit) {
+fun RepromptDialog(body: Int = R.string.reprompt_body, onDismiss: () -> Unit, onOk: () -> Unit) {
     val context = LocalContext.current
     val vm = context.container.vault
     val scope = rememberCoroutineScope()
     var pw by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val wrong = stringResource(R.string.wrong_master_password)
+    val notChecked = stringResource(R.string.password_not_checked)
     fun check() {
         if (busy || pw.isEmpty()) return
         val p = pw
         busy = true
         scope.launch {
-            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                runCatching { vm.session?.checkPassword(p)?.wipe() != null }.getOrDefault(false)
-            }
+            val r = vm.confirmPassword(p)
             busy = false
-            if (ok) onOk() else { error = true; pw = "" }
+            pw = ""
+            when (r) {
+                VaultManager.Confirmed.Yes -> onOk()
+                VaultManager.Confirmed.Wrong -> error = wrong
+                VaultManager.Confirmed.Limit -> onDismiss()
+                VaultManager.Confirmed.NotChecked -> error = notChecked
+            }
         }
     }
     CtrlAlertDialog(
@@ -573,11 +581,11 @@ fun RepromptDialog(onDismiss: () -> Unit, onOk: () -> Unit) {
         title = { Text(stringResource(R.string.confirm_its_you)) },
         text = {
             Column {
-                Text(stringResource(R.string.reprompt_body))
+                Text(stringResource(body))
                 Spacer(Modifier.height(12.dp))
                 CtrlTextField(
                     value = pw,
-                    onValueChange = { pw = it; error = false },
+                    onValueChange = { pw = it; error = null },
                     label = { Text(stringResource(R.string.master_password)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
@@ -585,7 +593,7 @@ fun RepromptDialog(onDismiss: () -> Unit, onOk: () -> Unit) {
                     keyboardActions = KeyboardActions(onDone = { check() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (error) Text(stringResource(R.string.wrong_master_password), color = CtrlColors.Error, style = MaterialTheme.typography.bodySmall)
+                error?.let { Text(it, color = CtrlColors.Error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = { TextButton(onClick = ::check, enabled = !busy) { Text(stringResource(R.string.continue_)) } },
