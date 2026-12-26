@@ -198,11 +198,13 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
     val unlockDamaged = stringResource(R.string.unlock_damaged)
     val copyDamaged = stringResource(R.string.copy_damaged)
     val tooManyTries = stringResource(R.string.too_many_tries)
+    val onlyPassword = stringResource(R.string.only_password)
     var message by remember(lockCount) {
         mutableStateOf<Pair<String, Boolean>?>(
             when {
                 vm.unlockDamaged() -> unlockDamaged to true
-                vm.store.passwordOnly() -> tooManyTries to true
+                vm.store.tooManyTries() -> tooManyTries to true
+                vm.store.passwordOnly() -> onlyPassword to false
                 vm.copyDamaged -> copyDamaged to false
                 !vm.store.pinAvailable() && u.pinSet && u.pinFailures >= 5 -> context.getString(R.string.too_many_pins) to false
                 !vm.store.pinAvailable() && u.pinSet -> context.getString(R.string.pin_after_restart) to false
@@ -284,7 +286,7 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
                     message = context.getString(
                         when (r.why) {
                             VaultManager.UnlockError.PIN_LIMIT -> R.string.too_many_pins
-                            VaultManager.UnlockError.PASSWORD_LIMIT -> R.string.too_many_tries
+                            VaultManager.UnlockError.PASSWORD_LIMIT -> if (vm.store.tooManyTries()) R.string.too_many_tries else R.string.only_password
                             VaultManager.UnlockError.PIN_NOT_COUNTED -> R.string.pin_not_counted
                             else -> R.string.use_your_master_password
                         },

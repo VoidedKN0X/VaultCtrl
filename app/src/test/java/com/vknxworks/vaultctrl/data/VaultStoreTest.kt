@@ -330,4 +330,41 @@ class VaultStoreTest {
         s.forgetAll()
         assertFalse(start().hasCopy())
     }
+
+    @Test fun theTimeoutNeverDeletesWhatMayBeTheLast() {
+        for (copy in listOf(false, true)) for (last in listOf(false, true)) {
+            assertEquals(AtTimeout.LOCK, atTimeout("lock", copy, last))
+            assertEquals(if (copy || last) AtTimeout.LOCK_FOR_PASSWORD else AtTimeout.LOG_OUT, atTimeout("logout", copy, last))
+        }
+    }
+
+    @Test fun afterSuchALockOnlyTheMasterPasswordOpens() {
+        val s = start()
+        s.fill()
+        assertNotNull(s.updateUnlock { it.copy(bioWrapped = "finger", autoWrapped = "never", secretUsedAt = now, secretUsedBoot = 1) })
+        assertTrue(s.pinAvailable() && s.fingerprintAllowed(1) && !s.passwordOnly())
+        s.askPasswordNext()
+        for (x in listOf(s, start())) {
+            assertTrue(x.passwordOnly())
+            assertFalse("not too many tries", x.tooManyTries())
+            assertFalse(x.pinAvailable() || x.fingerprintAllowed(1))
+        }
+        // Another unlock's bookkeeping doesn't take it away; the master password does.
+        s.markSecretUsed(1)
+        assertTrue(start().passwordOnly())
+        s.passwordRight()
+        for (x in listOf(s, start())) assertTrue(!x.passwordOnly() && x.pinAvailable() && x.fingerprintAllowed(1))
+    }
+
+    @Test fun whenThatCannotBeSavedThePinIsGoneAsAfterALogOut() {
+        start().fill()
+        val s = start()
+        hw.busy = true
+        s.askPasswordNext()
+        assertTrue(s.passwordOnly())
+        hw.busy = false
+        val next = start()
+        assertFalse(next.pinAvailable() || next.unlockState().pinSet)
+        assertEquals(account, next.loadAccount())
+    }
 }

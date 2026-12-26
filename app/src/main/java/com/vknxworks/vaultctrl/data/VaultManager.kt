@@ -217,6 +217,14 @@ class VaultManager(
     /** After any unlock: keep the helper copies of the key up to date, then show the vault. */
     private suspend fun unlocked(withSecret: Boolean) {
         val s = session ?: return
+        s.ifLoggedIn { helperCopies(s, withSecret) } ?: return
+        awayAt = 0L
+        refreshVault()
+        s.ifLoggedIn { _state.value = State.UNLOCKED } ?: return
+        if (settings.syncOnUnlock || copyDamaged) sync(quiet = true)
+    }
+
+    private fun helperCopies(s: Session, withSecret: Boolean) {
         val user = s.userKey() ?: return
         try {
             if (withSecret) store.markSecretUsed(bootCount())
@@ -238,10 +246,6 @@ class VaultManager(
         } finally {
             user.wipe()
         }
-        awayAt = 0L
-        refreshVault()
-        _state.value = State.UNLOCKED
-        if (settings.syncOnUnlock || copyDamaged) sync(quiet = true)
     }
 
     /** The copy of [user] for "Never" as timeout: made when there is none, moved to a new key, or made again when its key is gone. */
@@ -280,17 +284,14 @@ class VaultManager(
         val s = session ?: return@withContext false
         store.askAgain()
         s.keep()
-        // Logged out meanwhile: it must not come back.
-        if (session !== s) {
-            store.forgetAll()
-            return@withContext false
-        }
-        if (!checkKept()) return@withContext false
-        val user = s.userKey() ?: return@withContext true
-        store.markSecretUsed(bootCount())
-        if (settings.vaultTimeout == -2L) keepNeverLock(store.unlockState().autoWrapped, user)
-        user.wipe()
-        true
+        s.ifLoggedIn {
+            if (!checkKept()) return@ifLoggedIn false
+            val user = s.userKey() ?: return@ifLoggedIn true
+            store.markSecretUsed(bootCount())
+            if (settings.vaultTimeout == -2L) keepNeverLock(store.unlockState().autoWrapped, user)
+            user.wipe()
+            true
+        } ?: false
     }
 
     /** Unlock with the master password (slow KDF, off the main thread). Returns an error, or null. */
@@ -298,7 +299,7 @@ class VaultManager(
         val s = session ?: return@withContext UnlockError.NO_ACCOUNT
         try {
             s.unlockWithPassword(password)
-            store.passwordRight()
+            s.ifLoggedIn { store.passwordRight() }
             unlocked(withSecret = true)
             null
         } catch (e: WrongSecretException) {
@@ -362,11 +363,11 @@ class VaultManager(
     private suspend fun counted(check: (Session) -> Boolean): Confirmed = confirming.withLock {
         withContext(Dispatchers.Default) {
             val s = session ?: return@withContext Confirmed.NotChecked
-            when (store.tryPassword { check(s) }) {
+            when (s.ifLoggedIn { store.tryPassword { check(s) } }) {
                 VaultStore.PasswordTry.RIGHT -> Confirmed.Yes
                 VaultStore.PasswordTry.WRONG -> Confirmed.Wrong
                 VaultStore.PasswordTry.LIMIT -> tooManyTries()
-                VaultStore.PasswordTry.NOT_CHECKED -> Confirmed.NotChecked
+                VaultStore.PasswordTry.NOT_CHECKED, null -> Confirmed.NotChecked
             }
         }
     }
@@ -401,7 +402,7 @@ class VaultManager(
                 if (known.pinFailures >= VaultStore.MAX_PIN_FAILURES) return@withContext PinResult.Refused(UnlockError.PIN_LIMIT)
                 val s = session ?: return@withContext PinResult.Refused(UnlockError.NO_ACCOUNT)
                 val wrapped = store.pinProtected() ?: return@withContext PinResult.Refused(UnlockError.PIN_UNAVAILABLE)
-                val counted = store.updateUnlock { it.copy(pinFailures = it.pinFailures + 1) } ?: return@withContext PinResult.Refused(UnlockError.PIN_NOT_COUNTED)
+                val counted = s.ifLoggedIn { store.updateUnlock { it.copy(pinFailures = it.pinFailures + 1) } ?: UnlockState(pinFailures = -1) }?.takeIf { it.pinFailures >= 0 } ?: return@withContext PinResult.Refused(UnlockError.PIN_NOT_COUNTED)
                 try {
                     s.unlockWithKey(pinUnlock(pin, s.account(), wrapped))
                     unlocked(withSecret = true)
@@ -456,7 +457,7 @@ class VaultManager(
         val user = s.userKey() ?: return@withContext false
         try {
             val wrapped = pinProtect(pin, s.account(), user)
-            store.setPinProtected(wrapped, persistent, pin.length, enc(pin, user))
+            s.ifLoggedIn { store.setPinProtected(wrapped, persistent, pin.length, enc(pin, user)) } ?: false
         } catch (e: Exception) {
             false
         } finally {
@@ -493,9 +494,9 @@ class VaultManager(
         scope.launch(Dispatchers.Default) {
             if (secs == -2L) {
                 val user = session?.userKey() ?: return@launch
-                keepNeverLock(store.unlockState().autoWrapped, user)
+                session?.ifLoggedIn { keepNeverLock(store.unlockState().autoWrapped, user) }
                 user.wipe()
-            } else if (store.updateUnlock { it.copy(autoWrapped = "") } != null) {
+            } else if (session?.ifLoggedIn { store.updateUnlock { it.copy(autoWrapped = "") } != null } == true) {
                 UnlockKeys.deleteNeverLock()
             }
         }
@@ -532,12 +533,21 @@ class VaultManager(
         clipboard.clearIfOurs()
         cancelTimer()
         disarmDuo()
+        _syncing.value = false
+        // The login page comes when everything is gone: what a new login saves must not be deleted with it.
+        _state.value = State.LOADING
         scope.launch(Dispatchers.IO) {
-            store.forgetAll()
-            UnlockKeys.delete(UnlockKeys.BIOMETRIC)
-            UnlockKeys.deleteNeverLock()
+            val forget = {
+                store.forgetAll()
+                UnlockKeys.delete(UnlockKeys.BIOMETRIC)
+                UnlockKeys.deleteNeverLock()
+            }
+            try {
+                if (s != null) s.afterLastWrite(forget) else forget()
+            } finally {
+                _state.value = State.LOGGED_OUT
+            }
         }
-        _state.value = State.LOGGED_OUT
         _lockCount.value++
     }
 
@@ -581,16 +591,23 @@ class VaultManager(
     /** The vault timeout ran out: lock, or log out if that's the chosen action. */
     private fun timeoutNow() {
         if (_state.value != State.UNLOCKED) return
-        if (settings.timeoutAction == "logout") logoutByItself() else lock()
+        end(settings.timeoutAction)
     }
 
-    /** Logging out deletes a saved copy that may be the last one: that's only done when asked for, so then it locks. */
-    private fun logoutByItself() = if (store.hasCopy()) lock() else logout()
+    private fun end(action: String) = when (atTimeout(action, store.hasCopy(), mayBeLast())) {
+        AtTimeout.LOCK -> lock()
+        AtTimeout.LOCK_FOR_PASSWORD -> {
+            // Before the lock screen looks at it.
+            store.askPasswordNext()
+            lock()
+        }
+        AtTimeout.LOG_OUT -> logout()
+    }
 
     /** The phone's screen turned off: lock (or log out, with "log out" right away), when chosen. */
     fun onScreenOff() {
         if (!settings.lockWithPhone || _state.value != State.UNLOCKED) return
-        if (settings.timeoutAction == "logout" && settings.vaultTimeout == 0L) logoutByItself() else lock()
+        end(if (settings.vaultTimeout == 0L) settings.timeoutAction else "lock")
     }
 
     // ---------------------------------------------------------------------------------------- sync and changes
@@ -601,7 +618,7 @@ class VaultManager(
             lookForCopy()
             runCatching { s.vault() }.getOrNull()
         }
-        if (s.unlocked) _vault.value = v
+        if (s.unlocked && session === s) _vault.value = v
     }
 
     /** Syncs now; offline the vault stays as it was (the offline copy). */
@@ -614,17 +631,20 @@ class VaultManager(
                 s.sync()
                 copyDamaged = false
                 if (_notKept.value != null) keepAgain()
+                if (session !== s) return@launch
                 refreshVault()
                 if (!quiet) _messages.tryEmit(MSG_SYNCED)
             } catch (e: OfflineException) {
-                _messages.tryEmit(MSG_OFFLINE)
+                if (session === s) _messages.tryEmit(MSG_OFFLINE)
             } catch (e: ApiException) {
+                // Logged out meanwhile: its answer is nobody's any more.
+                if (session !== s) return@launch
                 _messages.tryEmit(e.message ?: MSG_OFFLINE)
                 if (e.status == 401) sessionEnded()
             } catch (e: Exception) {
                 _messages.tryEmit(e.message ?: MSG_OFFLINE)
             } finally {
-                _syncing.value = false
+                if (session === s) _syncing.value = false
             }
         }
     }

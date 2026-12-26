@@ -255,8 +255,27 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
 
     private fun passwordTries(): Int = maxOf(memoryTries, unlockState().passwordFailures)
 
-    /** Too many wrong master passwords: PIN, fingerprint and the copy for "Never" open nothing until the right one was used. */
-    fun passwordOnly(): Boolean = passwordTries() >= MAX_PASSWORD_FAILURES
+    /** Too many wrong master passwords in a row: PIN, fingerprint and the copy for "Never" open nothing until the right one was used. */
+    fun tooManyTries(): Boolean = passwordTries() >= MAX_PASSWORD_FAILURES
+
+    /** [UnlockState.passwordNext] while the app runs. */
+    @Volatile private var passwordNext = false
+
+    /** Only the master password opens the vault: after [tooManyTries], or after [askPasswordNext]. */
+    fun passwordOnly(): Boolean = tooManyTries() || passwordNext || unlockState().passwordNext
+
+    /**
+     * The vault timeout says "Log out", and that would delete what may be the last copy: it only locks, but as after a
+     * log-out nothing but the master password opens the vault, also after a restart. When that can't be saved, what the
+     * PIN, the fingerprint and "Never" need goes, as it would with a log-out.
+     */
+    fun askPasswordNext() = synchronized(lock) {
+        passwordNext = true
+        if (updateUnlock { it.copy(passwordNext = true) } == null) {
+            files.forget(UNLOCK)
+            memoryPin = null
+        }
+    }
 
     /** Counts a try before it's checked, so ending the app meanwhile doesn't give a free one. The count with this try. */
     fun countPasswordTry(): Int = synchronized(lock) { (passwordTries() + 1).also(::setPasswordTries) }
@@ -265,7 +284,12 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
     fun uncountPasswordTry() = synchronized(lock) { setPasswordTries((passwordTries() - 1).coerceAtLeast(0)) }
 
     /** The right master password was used. */
-    fun passwordRight() = synchronized(lock) { if (passwordTries() > 0) setPasswordTries(0) }
+    fun passwordRight() = synchronized(lock) {
+        if (passwordTries() > 0) setPasswordTries(0)
+        passwordNext = false
+        if (unlockState().passwordNext) updateUnlock { it.copy(passwordNext = false) }
+        Unit
+    }
 
     enum class PasswordTry { RIGHT, WRONG, LIMIT, NOT_CHECKED }
 
@@ -275,7 +299,7 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
      * someone who knows the old one could go on guessing the new one without end.
      */
     fun tryPassword(check: () -> Boolean): PasswordTry {
-        if (passwordOnly()) return PasswordTry.LIMIT
+        if (tooManyTries()) return PasswordTry.LIMIT
         val n = countPasswordTry()
         return try {
             if (check()) passwordRight() else uncountPasswordTry()
@@ -314,6 +338,7 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
         for (name in ALL) files.forget(name)
         memoryPin = null
         memoryTries = 0
+        passwordNext = false
     }
 
     /** Finishes a [forgetAll] the app was ended in. */
@@ -351,6 +376,16 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
 }
 
 /** The phone's secure storage doesn't answer right now. */
+/** What the end of the vault timeout does, by the chosen action. */
+enum class AtTimeout { LOCK, LOCK_FOR_PASSWORD, LOG_OUT }
+
+/** Logging out deletes what is on the phone. Where that may be the last there is, it's only done when asked for. */
+fun atTimeout(action: String, savedCopy: Boolean, mayBeLast: Boolean): AtTimeout = when {
+    action != "logout" -> AtTimeout.LOCK
+    savedCopy || mayBeLast -> AtTimeout.LOCK_FOR_PASSWORD
+    else -> AtTimeout.LOG_OUT
+}
+
 class StorageBusyException : Exception("the phone's secure storage didn't answer")
 
 @Serializable
@@ -364,6 +399,8 @@ data class UnlockState(
     val pinFailures: Int = 0,
     /** Wrong master passwords in a row where the open vault asked for it again. Only the right one sets it back. */
     val passwordFailures: Int = 0,
+    /** The next unlock takes the master password: see [VaultStore.askPasswordNext]. */
+    val passwordNext: Boolean = false,
     /** The user key wrapped by the fingerprint-bound Keystore key (IV ‖ ciphertext, base64). */
     val bioWrapped: String = "",
     /** The user key wrapped by the never-lock Keystore key ("Never" as timeout). */

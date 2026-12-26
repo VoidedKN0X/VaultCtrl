@@ -550,4 +550,89 @@ class SessionMockTest {
         assertTrue(other.mayBeLast())
         assertTrue(store.account!!.refused)
     }
+
+    private fun phone(dir: java.io.File) = com.vknxworks.vaultctrl.data.VaultStore(dir, com.vknxworks.vaultctrl.data.crypto.DataKeyStore(dir, Plain()) { System.currentTimeMillis() }) { 1L }
+
+    /** Files of an account on the disk, also set-aside ones; not the key and what is kept over a log-out. */
+    private fun left(dir: java.io.File) = java.io.File(dir, "vault").list().orEmpty().filter { n -> com.vknxworks.vaultctrl.data.VaultStore.ALL.any { n.startsWith(it) } }.sorted()
+
+    /** A sync was still under way at the log-out: its answer, whatever it is, brings nothing back. */
+    @Test
+    fun aLateAnswerWritesNothingAfterLoggingOut() {
+        val other = "late-${System.nanoTime()}@example.test".also { mock.add(MockBitwarden.Account(it, PW, Kdf.Pbkdf2(5000))) }
+        for (answer in listOf("401", "200", "empty", "token")) for (again in listOf(false, true)) {
+            val name = "$answer, new login $again"
+            val dir = java.nio.file.Files.createTempDirectory("vault").toFile()
+            try {
+                val store = phone(dir)
+                val s = login("alex@example.test", store)
+                assertTrue(name, left(dir).size >= 3)
+                mock.waiting = java.util.concurrent.CountDownLatch(1)
+                mock.hold = java.util.concurrent.CountDownLatch(1)
+                var ended: Throwable? = null
+                val late = Thread { ended = runCatching { s.sync() }.exceptionOrNull() }.also { it.start() }
+                assertTrue(name, mock.waiting.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                s.logout()
+                s.afterLastWrite { store.forgetAll() }
+                assertEquals(name, emptyList<String>(), left(dir))
+                val hold = mock.hold!!
+                mock.hold = null
+                val next = if (again) login(other, store) else null
+                val before = java.io.File(dir, "vault").listFiles()!!.associate { it.name to it.readBytes().toList() }
+                when (answer) {
+                    "401" -> mock.strange = true
+                    "empty" -> assertTrue(name, runCatching { s.applySync(nothing(s)) }.isFailure)
+                    "token" -> s.api.onTokens!!(Tokens("late", "late", 1))
+                }
+                hold.countDown()
+                late.join(20_000)
+                mock.strange = false
+                assertFalse(name, late.isAlive)
+                if (answer == "401") assertTrue("$name $ended", ended is ApiException)
+                s.keep()
+                assertEquals(name, before, java.io.File(dir, "vault").listFiles()!!.associate { it.name to it.readBytes().toList() })
+                if (next == null) assertEquals(name, emptyList<String>(), left(dir)) else assertEquals(name, other, phone(dir).loadAccount()!!.email)
+                assertNull(name, s.ifLoggedIn { 1 })
+            } finally {
+                mock.hold = null
+                mock.strange = false
+                dir.deleteRecursively()
+            }
+        }
+    }
+
+    private fun nothing(s: Session): JsonObject = buildJsonObject {
+        put("profile", buildJsonObject { put("id", s.account().userId) })
+        put("ciphers", kotlinx.serialization.json.JsonArray(emptyList()))
+    }
+
+    /** Deleting waits for a write that is under way, and no write starts after it. */
+    @Test
+    fun deletingComesAfterTheLastWrite() {
+        val began = java.util.concurrent.CountDownLatch(1)
+        val go = java.util.concurrent.CountDownLatch(1)
+        val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+        var slow = false
+        val inner = MemStore()
+        val s = login("alex@example.test", object : Store by inner {
+            override fun saveAccount(a: Account) {
+                if (slow) { began.countDown(); go.await(10, java.util.concurrent.TimeUnit.SECONDS) }
+                order += "account"
+                inner.saveAccount(a)
+            }
+            override fun saveCache(v: JsonObject): Boolean = inner.saveCache(v).also { order += "cache" }
+        })
+        order.clear()
+        slow = true
+        val sync = Thread { runCatching { s.sync() } }.also { it.start() }
+        assertTrue(began.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        s.logout()
+        val delete = Thread { s.afterLastWrite { order += "deleted" } }.also { it.start() }
+        Thread.sleep(200)
+        assertEquals(emptyList<String>(), order.toList())
+        go.countDown()
+        sync.join(10_000)
+        delete.join(10_000)
+        assertEquals(listOf("account", "deleted"), order.toList())
+    }
 }

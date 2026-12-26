@@ -117,6 +117,9 @@ class MockBitwarden(port: Int = 0) {
     @Volatile var strange = false
     /** The token address answers with this status and a page. */
     @Volatile var tokenStatus = 0
+    /** A sync waits here for its answer; [waiting] counts down when one came in. */
+    @Volatile var hold: java.util.concurrent.CountDownLatch? = null
+    @Volatile var waiting = java.util.concurrent.CountDownLatch(1)
     /** With "odd": nothing done, and this as the answer. */
     @Volatile var odd = ""
 
@@ -191,6 +194,7 @@ class MockBitwarden(port: Int = 0) {
         val path = ex.requestURI.path
         val body = ex.requestBody.use { it.readBytes() }
         log += "$method $path"
+        hold?.takeIf { path == "/api/sync" }?.let { waiting.countDown(); it.await(20, java.util.concurrent.TimeUnit.SECONDS) }
         headers += ex.requestHeaders.entries.associate { it.key.lowercase() to (it.value.firstOrNull() ?: "") }
         when {
             path == "/identity/accounts/prelogin" -> {

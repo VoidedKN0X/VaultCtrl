@@ -145,8 +145,9 @@ class Draft {
     fun clear() = names.clear()
 }
 
-class Session private constructor(val api: Api, account: Account, keys: Keys?, raw: JsonObject, private val store: Store) {
+class Session private constructor(val api: Api, account: Account, keys: Keys?, raw: JsonObject, kept: Store) {
     private val lock = Any()
+    private val store = UntilLogout(kept)
     private var account: Account = account
     @Volatile private var keys: Keys? = keys
     private var raw: JsonObject = raw
@@ -639,11 +640,18 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         if (r.isNotEmpty()) store.saveCache(r)
     }
 
-    /** Forgets the keys and tokens (the app deletes what it kept). */
+    /** Forgets the keys and tokens. From here on this session writes nothing any more, whatever answer still comes in. */
     fun logout() {
+        store.over = true
         lock()
         api.setTokens(Tokens())
     }
+
+    /** Runs [block] unless this session was logged out; [afterLastWrite] waits for it. Null: logged out. */
+    fun <T : Any> ifLoggedIn(block: () -> T): T? = synchronized(store) { if (store.over) null else block() }
+
+    /** For deleting what the app kept, after [logout]: a write that was still under way is done by then. */
+    fun afterLastWrite(delete: () -> Unit) = synchronized(store) { delete() }
 
     companion object {
         /** A session for a saved account (locked until one of the unlock methods succeeds). */
@@ -715,6 +723,18 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
             return id
         }
     }
+}
+
+/** One session's way to the [store], which the next account uses too: after the log-out nothing is written through it. */
+private class UntilLogout(private val store: Store) : Store {
+    @Volatile var over = false
+
+    @Synchronized override fun saveAccount(a: Account) { if (!over) store.saveAccount(a) }
+    @Synchronized override fun saveTokens(t: Tokens) { if (!over) store.saveTokens(t) }
+    @Synchronized override fun saveCache(v: JsonObject) = !over && store.saveCache(v)
+    @Synchronized override fun loadCopy() = if (over) SavedCopy.None else store.loadCopy()
+    @Synchronized override fun saveCopy(c: VaultCopy) = !over && store.saveCopy(c)
+    @Synchronized override fun dropCopy() = !over && store.dropCopy()
 }
 
 class OtherVaultException : ApiException("the server's answer is another account's vault")

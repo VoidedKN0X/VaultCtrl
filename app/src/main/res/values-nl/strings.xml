@@ -556,5 +556,6 @@
     <string name="err_copy_already">volgens de server is deze kluis leeg, en er is al een bewaarde kopie</string>
     <string name="err_copy_not_saved">volgens de server is deze kluis leeg, en een kopie bewaren is niet gelukt</string>
     <string name="log_out_refused">VaultCtrl vergeet dit account en de offline kopie op deze telefoon. Je server accepteerde deze login niet. Als hij opnieuw is ingesteld, zijn de items op deze telefoon misschien de laatste kopie.</string>
-    <string name="copy_only_locks">Zolang deze kopie er is, vergrendelt de kluis-time-out alleen en logt hij niet uit.</string>
+    <string name="copy_only_locks">Zolang deze kopie er is, logt de kluis-time-out niet uit. Hij vergrendelt en vraagt dan je hoofdwachtwoord.</string>
+    <string name="only_password">Ontgrendel met je hoofdwachtwoord.</string>
 </resources>

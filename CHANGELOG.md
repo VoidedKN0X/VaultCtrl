@@ -9,11 +9,13 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 Not checked on a phone yet.
 
 ### Added
-- **An empty vault from the server no longer costs your last copy.** When a sync says that the vault is empty and this phone still has items, VaultCtrl keeps them aside, sealed, before it takes over the empty vault: the server may have lost its data. The Vault page says so. You can look at the saved copy and copy things from it, or use the server's vault; that is asked again, for it deletes the copy. A copy from before your master password changed opens with the one you had then. Until you choose, a vault timeout with "Log out" only locks, and logging out yourself says that the copy goes too. The copy goes by itself only when every item is back on the server, not older, not in the trash and with its attachments.
+- **An empty vault from the server no longer costs your last copy.** When a sync says that the vault is empty and this phone still has items, VaultCtrl keeps them aside, sealed, before it takes over the empty vault: the server may have lost its data. The Vault page says so. You can look at the saved copy and copy things from it, or use the server's vault; that is asked again, for it deletes the copy. A copy from before your master password changed opens with the one you had then. Logging out says that the copy goes too. The copy goes by itself only when every item is back on the server, not older, not in the trash and with its attachments.
 
 ### Security
 - **Making the vault easier to open asks for your master password first.** Someone with your open vault in their hands could set a PIN of their own, turn on fingerprint unlock, or choose a longer vault timeout or "Never", and get in again later. The same goes for changing "Log out" to "Lock" and for turning off "Lock with the phone". It works without a server. Making it stricter asks nothing, and what you had already set stays as it is.
 - **After five wrong master passwords in a row the vault locks,** where the open vault asks for it (these settings, and protected items). Then only the master password opens it, not the PIN, the fingerprint or "Never". Nothing is deleted. A password that couldn't be checked doesn't count.
+- **A vault timeout with "Log out" no longer deletes what may be your last copy.** While there is such a saved copy, or after the server refused this login, it locks instead. Then only the master password opens the vault, not the PIN, the fingerprint or "Never", also after a restart.
+- **After logging out, a late answer from the server brings nothing back.** A sync that was still under way could write the account to the phone again.
 
 ### Fixed
 - **A sync only takes over a whole vault, and only this account's.** An answer without items could pass as a vault and empty the copy on this phone.
