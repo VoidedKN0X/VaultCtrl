@@ -18,7 +18,7 @@ Not checked on a phone yet.
 - **After logging out, a late answer from the server brings nothing back.** A sync that was still under way could write the account to the phone again.
 
 ### Fixed
-- **A sync only takes over a whole vault, and only this account's.** An answer without items could pass as a vault and empty the copy on this phone.
+- **A sync only takes over a whole vault, and only this account's.** An answer without items could pass as a vault and empty the copy on this phone. An empty vault is also refused while the copy on this phone can't be read.
 - **The settings export waits until the settings are read.** Right after a start it could save the standard ones as if they were yours. When they can't be read, nothing is saved and an existing file you picked stays as it was.
 - When an attachment can't be downloaded or saved, no empty or half-written file stays behind.
 - **Logging out says when it may delete your last items.** When the server refused this login, or answered with another account's vault, it may have been set up again. The question no longer says that your vault stays on the server, but that the items on this phone may be the last copy.

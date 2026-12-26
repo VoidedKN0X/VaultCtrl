@@ -60,6 +60,8 @@ interface Store {
     fun saveAccount(a: Account)
     fun saveTokens(t: Tokens)
     fun saveCache(v: JsonObject): Boolean
+    /** The last sync is on the disk and can't be opened now. */
+    fun cacheShut(): Boolean
 
     fun loadCopy(): SavedCopy
     /** False: it isn't on the disk. */
@@ -241,7 +243,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         val id = profile.str("id").orEmpty()
         val mine = account().userId
         // A login starts without an id, so a server that was set up anew works again after logging in.
-        if (id.isEmpty() || (mine.isNotEmpty() && id != mine)) throw OtherVaultException()
+        if (id.isEmpty() || (mine.isNotEmpty() && !id.equals(mine, ignoreCase = true))) throw OtherVaultException()
         synchronized(lock) {
             keepCopy(o)
             var a = account
@@ -272,6 +274,8 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
     private fun keepCopy(answer: JsonObject) {
         val old = rawCopy()
         val saved = store.loadCopy()
+        // It may open again later, and nobody can say now what is in it.
+        if (answer.arr("ciphers").isEmpty() && old.arr("ciphers").isEmpty() && store.cacheShut()) throw ApiException("the server says this vault is empty, and the copy on this phone can't be read now")
         if (old.arr("ciphers").isNotEmpty() && answer.arr("ciphers").isEmpty()) {
             // Never over an earlier copy. The same one is from a sync that was ended halfway.
             if (saved is SavedCopy.Here && saved.copy.vault == old) return
@@ -737,6 +741,7 @@ private class UntilLogout(private val store: Store) : Store {
     @Synchronized override fun saveAccount(a: Account) { if (!over) store.saveAccount(a) }
     @Synchronized override fun saveTokens(t: Tokens) { if (!over) store.saveTokens(t) }
     @Synchronized override fun saveCache(v: JsonObject) = !over && store.saveCache(v)
+    @Synchronized override fun cacheShut() = store.cacheShut()
     @Synchronized override fun loadCopy() = if (over) SavedCopy.None else store.loadCopy()
     @Synchronized override fun saveCopy(c: VaultCopy) = !over && store.saveCopy(c)
     @Synchronized override fun dropCopy() = !over && store.dropCopy()

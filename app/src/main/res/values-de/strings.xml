@@ -562,4 +562,5 @@
     <string name="log_out_refused">VaultCtrl vergisst dieses Konto und seine Offline-Kopie auf diesem Telefon. Dein Server hat diese Anmeldung nicht akzeptiert. Wenn er neu eingerichtet wurde, sind die Einträge auf diesem Telefon vielleicht die letzte Kopie.</string>
     <string name="copy_only_locks">Solange diese Kopie da ist, meldet der Tresor-Timeout nicht ab. Er sperrt und fragt dann nach deinem Master-Passwort.</string>
     <string name="only_password">Entsperre mit deinem Master-Passwort.</string>
+    <string name="err_empty_copy_shut">laut Server ist dieser Tresor leer, und die Kopie auf diesem Telefon lässt sich gerade nicht lesen</string>
 </resources>

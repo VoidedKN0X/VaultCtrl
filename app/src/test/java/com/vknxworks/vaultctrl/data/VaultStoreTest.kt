@@ -367,4 +367,18 @@ class VaultStoreTest {
         assertFalse(next.pinAvailable() || next.unlockState().pinSet)
         assertEquals(account, next.loadAccount())
     }
+
+    /** As 0.1.6 wrote them, without the fields of today. */
+    @Test fun filesOfTheVersionBeforeStillOpen() {
+        val files = VaultFiles(File(folder.root, "vault").apply { mkdirs() }, folder.root, DataKeyStore(folder.root, hw) { now += 5_000; now })
+        assertTrue(files.write(VaultStore.ACCOUNT, """{"region":"self","base":"https://vault.example.test","urls":{},"email":"alex@example.test","name":"Alex","userId":"an-id","kdfType":0,"kdfIterations":600000,"kdfMemory":64,"kdfParallelism":4,"protectedKey":"2.made-up","deviceId":"d","premium":true,"lastSync":1766000000}""".toByteArray()))
+        assertTrue(files.write(VaultStore.UNLOCK, """{"pinProtected":"wrapped-by-pin","pinSet":true,"pinEncrypted":"x","pinLength":6,"pinFailures":2,"bioWrapped":"finger","autoWrapped":"never","secretUsedAt":7,"secretUsedBoot":3}""".toByteArray()))
+        val s = start()
+        assertNull(s.trouble())
+        val a = s.loadAccount()!!
+        assertEquals("an-id", a.userId)
+        assertFalse(a.refused)
+        assertEquals(UnlockState("wrapped-by-pin", true, "x", 6, 2, bioWrapped = "finger", autoWrapped = "never", secretUsedAt = 7, secretUsedBoot = 3), s.unlockStateOrNull())
+        assertTrue(s.pinAvailable() && !s.passwordOnly() && !s.tooManyTries())
+    }
 }

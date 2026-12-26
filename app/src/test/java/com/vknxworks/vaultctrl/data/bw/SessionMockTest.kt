@@ -29,6 +29,8 @@ class SessionMockTest {
         override fun saveTokens(t: Tokens) { tokens = t }
         var cacheFull = false
         override fun saveCache(v: JsonObject): Boolean = !cacheFull.also { if (!it) cache = v }
+        var shut = false
+        override fun cacheShut() = shut
         var copy: VaultCopy? = null
         var full = false
         override fun loadCopy(): SavedCopy = copy?.let { SavedCopy.Here(it) } ?: SavedCopy.None
@@ -677,5 +679,43 @@ class SessionMockTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    /** The copy on the phone can't be opened now: an empty answer isn't taken over it, a vault with items is. */
+    @Test
+    fun anEmptyAnswerNeverReplacesACopyThatCannotBeRead() {
+        val dir = java.nio.file.Files.createTempDirectory("vault").toFile()
+        try {
+            login("alex@example.test", phone(dir))
+            val good = phone(dir).loadCache()
+            val f = java.io.File(dir, "vault/" + com.vknxworks.vaultctrl.data.VaultStore.CACHE)
+            val sealed = f.readBytes()
+            f.writeBytes(sealed.copyOf().also { it[it.size - 1] = (it.last() + 1).toByte() })
+            val broken = f.readBytes()
+            val store = phone(dir)
+            assertTrue(store.loadCache().isEmpty())
+            val s = Session.resume(store.loadAccount()!!, store.loadTokens(), store.loadCache(), store, "Test phone")
+            val e = runCatching { s.applySync(good.items { null }) }.exceptionOrNull()
+            assertTrue("$e", e is ApiException)
+            assertTrue(broken.contentEquals(f.readBytes()))
+            // It opens again after all.
+            f.writeBytes(sealed)
+            assertEquals(good, phone(dir).loadCache())
+            f.writeBytes(broken)
+            s.applySync(good)
+            assertEquals(good, phone(dir).loadCache())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun theAccountIdIsComparedWithoutCase() {
+        val store = MemStore()
+        val s = login("alex@example.test", store)
+        val profile = store.cache!!["profile"] as JsonObject
+        s.applySync(store.cache!!.with("profile", profile.set("id", profile.str("id")!!.uppercase())))
+        s.applySync(store.cache!!.with("profile", profile.set("id", profile.str("id")!!.lowercase())))
+        assertFalse(s.mayBeLast())
     }
 }
