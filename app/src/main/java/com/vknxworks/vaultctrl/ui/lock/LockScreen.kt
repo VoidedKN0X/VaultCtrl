@@ -344,7 +344,7 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
 
 /** The question before logging out; a saved copy goes with it, and that is said. */
 @Composable
-fun logOutBody(vm: VaultManager): String = stringResource(R.string.log_out_body) + if (vm.store.hasCopy()) " " + stringResource(R.string.log_out_copy) else ""
+fun logOutBody(vm: VaultManager): String = stringResource(if (vm.mayBeLast()) R.string.log_out_refused else R.string.log_out_body) + if (vm.store.hasCopy()) " " + stringResource(R.string.log_out_copy) else ""
 
 @Composable
 fun logOutLabel(vm: VaultManager): String = stringResource(if (vm.store.hasCopy()) R.string.log_out_and_copy else R.string.log_out)

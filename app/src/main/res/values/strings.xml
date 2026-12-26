@@ -588,4 +588,6 @@
     <string name="err_other_vault">the server\'s answer is another account\'s vault</string>
     <string name="err_copy_already">the server says this vault is empty, and there is a saved copy already</string>
     <string name="err_copy_not_saved">the server says this vault is empty, and a copy couldn\'t be saved</string>
+    <string name="log_out_refused">VaultCtrl forgets this account and its offline copy on this phone. Your server didn\'t accept this login. If it was set up again, the items on this phone may be the last copy.</string>
+    <string name="copy_only_locks">As long as this copy is here, the vault timeout only locks and doesn\'t log out.</string>
 </resources>

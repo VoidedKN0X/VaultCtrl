@@ -313,6 +313,8 @@ class Api(val urls: Urls, val deviceId: String, val deviceName: String, private 
         } catch (e: OfflineException) {
             throw e
         } catch (e: ApiException) {
+            // Only a refusal: a server that is starting or a proxy's page doesn't mean that you have to log in again.
+            if (e.status != 400 && e.status != 401) throw e
             throw ApiException("your session ended: log in again (${e.message})", 401)
         }
         when (res) {

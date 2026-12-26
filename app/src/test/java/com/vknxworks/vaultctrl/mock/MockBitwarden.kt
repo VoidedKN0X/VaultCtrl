@@ -113,6 +113,10 @@ class MockBitwarden(port: Int = 0) {
      */
     @Volatile var trouble: String? = null
     @Volatile var troubleSync = false
+    /** Every login is refused, as by a server that was set up anew. */
+    @Volatile var strange = false
+    /** The token address answers with this status and a page. */
+    @Volatile var tokenStatus = 0
     /** With "odd": nothing done, and this as the answer. */
     @Volatile var odd = ""
 
@@ -200,6 +204,8 @@ class MockBitwarden(port: Int = 0) {
                     }
                 })
             }
+            path == "/identity/connect/token" && tokenStatus != 0 -> bytes(ex, tokenStatus, "<html>starting</html>".toByteArray())
+            path == "/identity/connect/token" && strange -> err(ex, 400, "invalid_grant")
             path == "/identity/connect/token" -> token(ex, form(body.toString(Charsets.UTF_8)))
             path == "/api/two-factor/send-email-login" -> {
                 val a = accounts[json(body).str("email")?.lowercase()] ?: return err(ex, 400, "no such account")
@@ -212,7 +218,7 @@ class MockBitwarden(port: Int = 0) {
                 respond(ex, 200, null)
             }
             path.startsWith("/api/") || path.startsWith("/files/") -> {
-                val a = bearer(ex) ?: return respond(ex, 401, buildJsonObject { put("message", "Unauthorized") })
+                val a = bearer(ex)?.takeIf { !strange && tokenStatus == 0 } ?: return respond(ex, 401, buildJsonObject { put("message", "Unauthorized") })
                 val t = trouble
                 if ((t == "page" && method != "GET") || (troubleSync && path == "/api/sync")) return bytes(ex, 200, "<!DOCTYPE html><html>Sign in</html>".toByteArray())
                 // Only the file itself: a page instead of an answer.

@@ -81,8 +81,10 @@ fun EmptyVaultScreen() {
         ScreenTopBar(stringResource(R.string.server_vault_empty))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
             val c = copy ?: return@Column
+            val settings by context.container.settings.settings.collectAsStateWithLifecycle()
             Text(
-                if (c.items >= 0) stringResource(R.string.server_vault_empty_body, day(context, c.savedAt)) else stringResource(R.string.copy_shut),
+                (if (c.items >= 0) stringResource(R.string.server_vault_empty_body, day(context, c.savedAt)) else stringResource(R.string.copy_shut)) +
+                    if (settings.timeoutAction == "logout") " " + stringResource(R.string.copy_only_locks) else "",
                 style = MaterialTheme.typography.bodyMedium,
                 color = CtrlColors.Muted,
                 modifier = Modifier.padding(horizontal = Gutter + 16.dp, vertical = 8.dp),

@@ -19,6 +19,8 @@ Not checked on a phone yet.
 - **A sync only takes over a whole vault, and only this account's.** An answer without items could pass as a vault and empty the copy on this phone.
 - **The settings export waits until the settings are read.** Right after a start it could save the standard ones as if they were yours. When they can't be read, nothing is saved and an existing file you picked stays as it was.
 - When an attachment can't be downloaded or saved, no empty or half-written file stays behind.
+- **Logging out says when it may delete your last items.** When the server refused this login, or answered with another account's vault, it may have been set up again. The question no longer says that your vault stays on the server, but that the items on this phone may be the last copy.
+- A server that is starting, or a proxy's page, no longer says that your session ended and that you have to log in again.
 - Sync errors about the vault itself are now shown in your language.
 
 ## v0.1.6 (2026-12-25)

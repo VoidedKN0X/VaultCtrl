@@ -460,4 +460,94 @@ class SessionMockTest {
         assertTrue(runCatching { s.checkPassword(PW) }.exceptionOrNull() is WrongSecretException)
         offline.checkPassword(PW).wipe()
     }
+
+    private class Plain : com.vknxworks.vaultctrl.data.crypto.KeyWrapper {
+        override fun wrap(plain: ByteArray) = byteArrayOf(1) + plain
+        override fun unwrap(wrapped: ByteArray) = wrapped.drop(1).toByteArray()
+        override fun isBusy(error: Throwable) = false
+    }
+
+    /** Who knows the old master password can open the copy with it, but gets no more guesses at the new one. */
+    @Test
+    fun theOldPasswordOfTheCopyGivesNoNewTries() {
+        val dir = java.nio.file.Files.createTempDirectory("vault").toFile()
+        try {
+            val store = com.vknxworks.vaultctrl.data.VaultStore(dir, com.vknxworks.vaultctrl.data.crypto.DataKeyStore(dir, Plain()) { System.currentTimeMillis() }) { 1L }
+            val s = login("alex@example.test", store)
+            val full = store.loadCache()
+            val profile = full["profile"] as JsonObject
+            val changed = protectUserKey(kdfKey("changed password", s.account().salt(), s.account().kdf()), s.userKey()!!)
+            fun now(p: String) = store.tryPassword { s.checkPassword(p).wipe(); true }
+            fun copy(p: String) = store.tryPassword { checkNotNull(s.copiedVault(p)); s.copyHasPasswordOfNow() }
+            val right = com.vknxworks.vaultctrl.data.VaultStore.PasswordTry.RIGHT
+            val wrong = com.vknxworks.vaultctrl.data.VaultStore.PasswordTry.WRONG
+            val limit = com.vknxworks.vaultctrl.data.VaultStore.PasswordTry.LIMIT
+
+            // The same password as now: the count is 0 again.
+            s.applySync(full.items { null })
+            repeat(4) { assertEquals(wrong, now("guess $it")) }
+            assertEquals(right, copy(PW))
+            repeat(4) { assertEquals(wrong, now("guess $it")) }
+            assertEquals(right, now(PW))
+
+            // Changed on the server since: opening the copy takes back only its own try.
+            s.applySync(full.items { null }.with("profile", profile.set("key", changed)))
+            repeat(4) { assertEquals(wrong, now("guess $it")) }
+            assertEquals(right, copy(PW))
+            assertEquals(right, copy(PW))
+            assertFalse(store.passwordOnly())
+            assertEquals(limit, now("guess 5"))
+            assertTrue(store.passwordOnly())
+            assertEquals(limit, copy(PW))
+            assertEquals(limit, now("changed password"))
+            // A wrong one for the copy counts too; the vault itself opened with the right one sets it back.
+            store.passwordRight()
+            repeat(4) { assertEquals(wrong, copy("guess $it")) }
+            assertEquals(limit, now("guess"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aRefusedLoginSaysTheItemsHereMayBeTheLast() {
+        val store = MemStore()
+        val s = login("alex@example.test", store)
+        val cache = store.cache
+        assertFalse(s.mayBeLast())
+        // Starting, or a proxy's page: nobody has to log in again for that.
+        for (status in listOf(302, 403, 404, 502, 503)) {
+            mock.tokenStatus = status
+            val e = runCatching { s.sync() }.exceptionOrNull()
+            assertTrue("$status $e", e is ApiException && e.status != 401 && !e.message!!.contains("log in again"))
+            assertFalse("$status", s.mayBeLast())
+        }
+        mock.tokenStatus = 0
+        mock.strange = true
+        val refusedWith = runCatching { s.sync() }.exceptionOrNull()
+        mock.strange = false
+        assertEquals("$refusedWith", 401, (refusedWith as ApiException).status)
+        assertTrue(s.mayBeLast())
+        assertEquals(cache, store.cache)
+        // Known on the lock screen after a new start too, before any sync.
+        val again = Session.resume(store.account!!, Tokens(), store.cache!!, store, "Test phone")
+        assertFalse(again.unlocked)
+        assertTrue(again.mayBeLast())
+        // Nothing here: nothing to lose.
+        assertFalse(Session.resume(store.account!!, Tokens(), JsonObject(emptyMap()), store, "Test phone").mayBeLast())
+        // Accepted again.
+        s.applySync(store.cache!!)
+        assertFalse(s.mayBeLast())
+        assertFalse(store.account!!.refused)
+    }
+
+    @Test
+    fun anotherAccountsVaultSaysTheItemsHereMayBeTheLast() {
+        val store = MemStore()
+        val s = login("alex@example.test", store)
+        val other = Session.resume(s.account().copy(userId = "someone-else"), store.tokens!!, store.cache!!, store, "Test phone")
+        assertTrue(runCatching { other.sync() }.exceptionOrNull() is OtherVaultException)
+        assertTrue(other.mayBeLast())
+        assertTrue(store.account!!.refused)
+    }
 }

@@ -42,6 +42,8 @@ data class Account(
     val premium: Boolean = false,
     /** Unix seconds of the last successful sync. */
     val lastSync: Long = 0,
+    /** The last sync ended with the server refusing this login, or with another account's vault: it may have been set up again. */
+    val refused: Boolean = false,
 ) {
     fun salt(): String = salt ?: email.trim().lowercase()
     fun kdf(): Kdf = if (kdfType == 1) Kdf.Argon2id(kdfIterations, kdfMemory, kdfParallelism) else Kdf.Pbkdf2(kdfIterations)
@@ -215,7 +217,20 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
 
     // ------------------------------------------------------------------------------- sync
 
-    fun sync() = applySync(api.sync())
+    fun sync() = try {
+        applySync(api.sync())
+    } catch (e: ApiException) {
+        if (e.status == 401 || e is OtherVaultException) synchronized(lock) {
+            if (!account.refused) {
+                account = account.copy(refused = true)
+                store.saveAccount(account)
+            }
+        }
+        throw e
+    }
+
+    /** Logging out may delete the last items there are: see [Account.refused]. */
+    fun mayBeLast(): Boolean = account().refused && rawCopy().arr("ciphers").isNotEmpty()
 
     internal fun applySync(v: JsonElement) {
         // This replaces the whole copy on the phone: anything that isn't surely this account's vault is refused.
@@ -225,7 +240,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         val id = profile.str("id").orEmpty()
         val mine = account().userId
         // A login starts without an id, so a server that was set up anew works again after logging in.
-        if (id.isEmpty() || (mine.isNotEmpty() && id != mine)) throw ApiException("the server's answer is another account's vault")
+        if (id.isEmpty() || (mine.isNotEmpty() && id != mine)) throw OtherVaultException()
         synchronized(lock) {
             keepCopy(o)
             var a = account
@@ -235,6 +250,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
                 userId = profile.str("id") ?: "",
                 premium = profile.bool("premium") == true || profile.bool("premiumFromOrganization") == true,
                 lastSync = Dates.now(),
+                refused = false,
             )
             profile.str("key")?.let { a = a.copy(protectedKey = it) }
             profile.str("privateKey")?.let { a = a.copy(privateKey = it) }
@@ -266,6 +282,9 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
     /** The user key that opens [copy]: the one in use now, or from the [password] it had then. Null: that one is needed. */
     private fun copyKey(copy: VaultCopy, password: String?): SymKey? =
         if (password != null) checkPassword(password, copy.account) else userKey()?.let { k -> if (opens(k, copy.account, copy.vault)) k else null.also { k.wipe() } }
+
+    /** Whether the saved copy has the master password the account has now. */
+    fun copyHasPasswordOfNow(): Boolean = (store.loadCopy() as? SavedCopy.Here)?.copy?.account?.protectedKey == account().protectedKey
 
     /** The saved copy, decrypted; null when there is none, or when it needs the master password it had then. */
     fun copiedVault(password: String? = null): Vault? {
@@ -697,6 +716,8 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         }
     }
 }
+
+class OtherVaultException : ApiException("the server's answer is another account's vault")
 
 class LockedException : IllegalStateException("locked")
 

@@ -559,4 +559,6 @@
     <string name="err_other_vault">die Antwort des Servers ist der Tresor eines anderen Kontos</string>
     <string name="err_copy_already">laut Server ist dieser Tresor leer, und es gibt schon eine gespeicherte Kopie</string>
     <string name="err_copy_not_saved">laut Server ist dieser Tresor leer, und eine Kopie konnte nicht gespeichert werden</string>
+    <string name="log_out_refused">VaultCtrl vergisst dieses Konto und seine Offline-Kopie auf diesem Telefon. Dein Server hat diese Anmeldung nicht akzeptiert. Wenn er neu eingerichtet wurde, sind die Einträge auf diesem Telefon vielleicht die letzte Kopie.</string>
+    <string name="copy_only_locks">Solange diese Kopie da ist, sperrt der Tresor-Timeout nur und meldet nicht ab.</string>
 </resources>

@@ -9,6 +9,7 @@ import com.vknxworks.vaultctrl.data.bw.SavedCopy
 import com.vknxworks.vaultctrl.data.bw.Store
 import com.vknxworks.vaultctrl.data.bw.Tokens
 import com.vknxworks.vaultctrl.data.bw.VaultCopy
+import com.vknxworks.vaultctrl.data.bw.WrongSecretException
 import com.vknxworks.vaultctrl.data.crypto.DataKeyStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
@@ -265,6 +266,27 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
 
     /** The right master password was used. */
     fun passwordRight() = synchronized(lock) { if (passwordTries() > 0) setPasswordTries(0) }
+
+    enum class PasswordTry { RIGHT, WRONG, LIMIT, NOT_CHECKED }
+
+    /**
+     * Runs [check], which throws [WrongSecretException] for a wrong master password, and counts it. It returns whether the
+     * password was the one the account has now: an older one, for the saved copy, only takes its own try back. Otherwise
+     * someone who knows the old one could go on guessing the new one without end.
+     */
+    fun tryPassword(check: () -> Boolean): PasswordTry {
+        if (passwordOnly()) return PasswordTry.LIMIT
+        val n = countPasswordTry()
+        return try {
+            if (check()) passwordRight() else uncountPasswordTry()
+            PasswordTry.RIGHT
+        } catch (e: WrongSecretException) {
+            if (n >= MAX_PASSWORD_FAILURES) PasswordTry.LIMIT else PasswordTry.WRONG
+        } catch (e: Throwable) {
+            uncountPasswordTry()
+            PasswordTry.NOT_CHECKED
+        }
+    }
 
     private fun setPasswordTries(n: Int) {
         memoryTries = n

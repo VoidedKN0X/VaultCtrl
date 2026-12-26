@@ -322,7 +322,10 @@ class VaultManager(
     private val confirming = Mutex()
 
     /** Asks the open vault for its master password again, on the phone itself. */
-    suspend fun confirmPassword(password: String): Confirmed = counted { it.checkPassword(password).wipe() }
+    suspend fun confirmPassword(password: String): Confirmed = counted {
+        it.checkPassword(password).wipe()
+        true
+    }
 
     /** Opens the saved copy with the key in use now. False: it needs the master password it had then ([openCopy] with it). */
     suspend fun openCopy(): Boolean = withContext(Dispatchers.Default) {
@@ -331,7 +334,10 @@ class VaultManager(
     }
 
     /** Opens the saved copy with the master password it had then. */
-    suspend fun openCopy(password: String): Confirmed = counted { s -> _copyVault.value = s.copiedVault(password) ?: error("no copy") }
+    suspend fun openCopy(password: String): Confirmed = counted { s ->
+        _copyVault.value = s.copiedVault(password) ?: error("no copy")
+        s.copyHasPasswordOfNow()
+    }
 
     fun closeCopy() {
         _copyVault.value = null
@@ -352,21 +358,15 @@ class VaultManager(
         }
     }
 
-    /** Runs [check], which throws [WrongSecretException] for a wrong master password, and counts it. */
-    private suspend fun counted(check: (Session) -> Unit): Confirmed = confirming.withLock {
+    /** One master password at a time, see [VaultStore.tryPassword]. */
+    private suspend fun counted(check: (Session) -> Boolean): Confirmed = confirming.withLock {
         withContext(Dispatchers.Default) {
             val s = session ?: return@withContext Confirmed.NotChecked
-            if (store.passwordOnly()) return@withContext tooManyTries()
-            val n = store.countPasswordTry()
-            try {
-                check(s)
-                store.passwordRight()
-                Confirmed.Yes
-            } catch (e: WrongSecretException) {
-                if (n >= VaultStore.MAX_PASSWORD_FAILURES) tooManyTries() else Confirmed.Wrong
-            } catch (e: Throwable) {
-                store.uncountPasswordTry()
-                Confirmed.NotChecked
+            when (store.tryPassword { check(s) }) {
+                VaultStore.PasswordTry.RIGHT -> Confirmed.Yes
+                VaultStore.PasswordTry.WRONG -> Confirmed.Wrong
+                VaultStore.PasswordTry.LIMIT -> tooManyTries()
+                VaultStore.PasswordTry.NOT_CHECKED -> Confirmed.NotChecked
             }
         }
     }
@@ -516,7 +516,10 @@ class VaultManager(
         _lockCount.value++
     }
 
-    /** Forgets this account and its offline copy on this phone (the vault stays on the server). */
+    /** The server refused this login or has another account, and there are items here: they may be the last ones. */
+    fun mayBeLast(): Boolean = session?.mayBeLast() == true
+
+    /** Forgets this account and its offline copy on this phone. */
     fun logout() {
         val s = session
         s?.logout()
