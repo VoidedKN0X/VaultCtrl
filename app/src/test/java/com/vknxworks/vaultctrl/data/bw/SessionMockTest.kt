@@ -544,6 +544,40 @@ class SessionMockTest {
     }
 
     @Test
+    fun aRefusedLoginIsNotSentAgainByItself() {
+        val store = MemStore()
+        val s = login("alex@example.test", store)
+        fun asked(): Int {
+            val before = mock.log.count { it == "POST /identity/connect/token" }
+            assertTrue(runCatching { s.sync() }.isFailure)
+            return mock.log.count { it == "POST /identity/connect/token" } - before
+        }
+        s.api.setTokens(s.api.tokens().copy(expires = 0))
+        // A page in between is no refusal: tried again every time.
+        for (status in listOf(401, 502)) {
+            mock.tokenStatus = status
+            assertEquals("$status", listOf(1, 1), listOf(asked(), asked()))
+        }
+        mock.tokenStatus = 0
+        mock.strange = true
+        try {
+            assertEquals(1, asked())
+            val before = mock.log.size
+            repeat(3) { asked() }
+            assertEquals("nothing goes out at all", before, mock.log.size)
+            assertEquals(401, (runCatching { s.sync() }.exceptionOrNull() as ApiException).status)
+            // Asked for by you: once more, then quiet again.
+            s.allowLogin()
+            assertEquals(listOf(1, 0), listOf(asked(), asked()))
+        } finally {
+            mock.strange = false
+        }
+        s.allowLogin()
+        s.sync()
+        assertTrue(s.api.tokens().access.isNotEmpty())
+    }
+
+    @Test
     fun anotherAccountsVaultSaysTheItemsHereMayBeTheLast() {
         val store = MemStore()
         val s = login("alex@example.test", store)

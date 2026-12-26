@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -412,18 +413,19 @@ private fun ItemDetails(item: Item, confirmed: Boolean, guarded: (() -> Unit) ->
 @Composable
 private fun ExposedCheck(password: String, guarded: (() -> Unit) -> Unit) {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val scope = rememberCoroutineScope()
     var result by remember(password) { mutableStateOf<String?>(null) }
     Group(footer = stringResource(R.string.hibp_note)) {
         GroupRow(stringResource(R.string.check_exposed), result, showChevron = result == null, onClick = {
             guarded {
-                result = context.getString(R.string.checking)
+                result = texts.getString(R.string.checking)
                 scope.launch {
                     result = try {
                         val n = withContext(Dispatchers.IO) { Health.pwnedCount(password) }
-                        if (n == 0L) context.getString(R.string.not_exposed) else plural(context, n, R.string.exposed_n_one, R.string.exposed_n_many)
+                        if (n == 0L) texts.getString(R.string.not_exposed) else plural(context, n, R.string.exposed_n_one, R.string.exposed_n_many)
                     } catch (e: Exception) {
-                        context.getString(R.string.couldnt_check, errorText(context, e))
+                        texts.getString(R.string.couldnt_check, errorText(context, e))
                     }
                 }
             }
@@ -488,6 +490,7 @@ fun linkedName(context: android.content.Context, id: Long?): String = when (id) 
 @Composable
 private fun AttachmentRow(item: Item, a: Attachment, canEdit: Boolean, guarded: (() -> Unit) -> Unit, setBusy: (Boolean) -> Unit) {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val c = context.container
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
@@ -507,14 +510,14 @@ private fun AttachmentRow(item: Item, a: Attachment, canEdit: Boolean, guarded: 
                 // Nothing to write: the empty file goes, an earlier one that was picked stays.
                 if (!fetched) withContext(NonCancellable + Dispatchers.IO) { ChosenFile.deleteIfEmpty(context.contentResolver, uri) }
                 if (e is CancellationException) throw e
-                toast(context, context.getString(R.string.couldnt_download, errorText(context, e)))
+                toast(context, texts.getString(R.string.couldnt_download, errorText(context, e)))
             } finally {
                 setBusy(false)
             }
         }
     }
     GroupRow(
-        a.fileName.ifEmpty { context.getString(R.string.no_name) },
+        a.fileName.ifEmpty { texts.getString(R.string.no_name) },
         a.sizeName,
         icon = Icons.Outlined.AttachFile,
         onClick = { guarded { c.vault.expectReturn(); save.launch(a.fileName.ifEmpty { "attachment" }) } },

@@ -276,7 +276,7 @@ class VaultManager(
             checkKept()
             store.passwordRight()
         }
-        settingsRepo.update { it.copy(lastEmail = s.account().email, lastRegion = s.account().region, lastServer = s.account().base) }
+        settingsRepo.update(quiet = true) { it.copy(lastEmail = s.account().email, lastRegion = s.account().region, lastServer = s.account().base) }
         unlocked(withSecret = true)
         if (!settings.syncOnUnlock) sync(quiet = true)
     }
@@ -630,9 +630,10 @@ class VaultManager(
         if (s.unlocked && session === s) _vault.value = v
     }
 
-    /** Syncs now; offline the vault stays as it was (the offline copy). */
+    /** Syncs now; offline the vault stays as it was (the offline copy). [quiet]: by itself, so a login the server refused isn't sent again. */
     fun sync(quiet: Boolean = false) {
         val s = session ?: return
+        if (!quiet) s.allowLogin()
         if (_syncing.value) return
         _syncing.value = true
         scope.launch(Dispatchers.IO) {
@@ -648,8 +649,7 @@ class VaultManager(
             } catch (e: ApiException) {
                 // Logged out meanwhile: its answer is nobody's any more.
                 if (session !== s) return@launch
-                _messages.tryEmit(e.message ?: MSG_OFFLINE)
-                if (e.status == 401) sessionEnded()
+                if (e.status == 401) sessionEnded() else _messages.tryEmit(e.message ?: MSG_OFFLINE)
             } catch (e: Exception) {
                 _messages.tryEmit(e.message ?: MSG_OFFLINE)
             } finally {

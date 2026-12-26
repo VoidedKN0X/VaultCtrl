@@ -21,6 +21,9 @@ import java.time.format.DateTimeFormatter
 /** A failed request, with the server's own message when it sent one. */
 open class ApiException(message: String, val status: Int = 0) : IOException(message)
 
+/** The identity server said no in its own words, so not a proxy or a page in between. */
+class RefusedException(message: String, status: Int) : ApiException(message, status)
+
 /** The server couldn't be reached at all (no network, wrong address, TLS failure). */
 class OfflineException(message: String, cause: Throwable? = null) : ApiException(message) {
     init { if (cause != null) initCause(cause) }
@@ -134,6 +137,18 @@ class Api(val urls: Urls, val deviceId: String, val deviceName: String, private 
     /** "desktop" or, for API-key logins, the client id kept to refresh. */
     @Volatile private var clientId = Client.CLIENT_NAME
     private val refreshLock = Any()
+
+    /**
+     * The refresh token the server refused. It isn't sent again by itself: a server that blocks an address after a few
+     * wrong tries would lock you out. Ends with a new login, [allowLogin] or a new start.
+     */
+    @Volatile private var refused: String? = null
+
+    fun allowLogin() { refused = null }
+
+    private fun failWhenRefused(t: Tokens) {
+        if (t.refresh.isNotEmpty() && t.refresh == refused) throw ApiException("your session ended: log in again", 401)
+    }
 
     fun setTokens(t: Tokens) { tokens = t }
     fun tokens(): Tokens = tokens
@@ -256,9 +271,11 @@ class Api(val urls: Urls, val deviceId: String, val deviceName: String, private 
         if (providers != null && providers.isNotEmpty()) {
             return Login.TwoFactor(providers.keys.mapNotNull { it.toIntOrNull() }.sorted(), providers)
         }
-        val msg = errorMessage(v) ?: "the server answered ${r.status}"
+        val said = errorMessage(v)
+        val msg = said ?: "the server answered ${r.status}"
         if (msg.equals("new device verification required", ignoreCase = true)) return Login.NewDevice
         if (v.field("SsoOrganizationIdentifier") != null) throw ApiException("this account must sign in with SSO, which VaultCtrl doesn't support", r.status)
+        if (said != null && (r.status == 400 || r.status == 401)) throw RefusedException(msg, r.status)
         throw ApiException(msg, r.status)
     }
 
@@ -307,15 +324,16 @@ class Api(val urls: Urls, val deviceId: String, val deviceName: String, private 
     fun refresh() = synchronized(refreshLock) {
         val t = tokens
         if (t.refresh.isEmpty()) throw ApiException("signed out: log in again", 401)
+        failWhenRefused(t)
         val id = clientId.let { if (it.startsWith("user.")) Client.CLIENT_NAME else it }
         val res = try {
             token(listOf("grant_type" to "refresh_token", "client_id" to id, "refresh_token" to t.refresh))
-        } catch (e: OfflineException) {
-            throw e
-        } catch (e: ApiException) {
-            // Only a refusal: a server that is starting or a proxy's page doesn't mean that you have to log in again.
-            if (e.status != 400 && e.status != 401) throw e
+        } catch (e: RefusedException) {
+            refused = t.refresh
             throw ApiException("your session ended: log in again (${e.message})", 401)
+        } catch (e: ApiException) {
+            // Not a refusal: a server that is starting or a proxy's page doesn't mean that you have to log in again.
+            throw if (e.status == 401) ApiException(e.message ?: "the server answered 401") else e
         }
         when (res) {
             // Bitwarden may not send a new refresh token: keep the one we have.
@@ -329,6 +347,7 @@ class Api(val urls: Urls, val deviceId: String, val deviceName: String, private 
     private fun ensureToken(): String {
         val t = tokens
         if (t.access.isEmpty()) throw ApiException("signed out: log in again", 401)
+        failWhenRefused(t)
         if (t.expires - Dates.now() < 60) {
             refresh()
             return tokens.access

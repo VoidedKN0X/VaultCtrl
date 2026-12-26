@@ -39,11 +39,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -75,6 +75,7 @@ import com.vknxworks.vaultctrl.ui.lock.findActivity
 import com.vknxworks.vaultctrl.ui.theme.CtrlColors
 import com.vknxworks.vaultctrl.ui.theme.PulseAccent
 import com.vknxworks.vaultctrl.ui.vault.matchLabel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** The text for a vault timeout. */
@@ -90,11 +91,12 @@ fun timeoutLabel(context: android.content.Context, secs: Long): String = when {
 @Composable
 fun SettingsScreen() {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val c = context.container
-    val scope = rememberCoroutineScope()
     val settings by c.settings.settings.collectAsStateWithLifecycle()
-    fun set(t: (AppSettings) -> AppSettings) {
-        scope.launch { c.settings.update(t) }
+    /** [then] only when it is saved; what couldn't be saved says so itself. Both are done also when you leave the page at once. */
+    fun set(then: () -> Unit = {}, t: (AppSettings) -> AppSettings) {
+        c.appScope.launch(Dispatchers.Main) { if (c.settings.update(transform = t)) then() }
     }
     // Re-read the unlock state whenever the screen comes back (e.g. after the fingerprint prompt).
     var refresh by remember { mutableIntStateOf(0) }
@@ -137,7 +139,7 @@ fun SettingsScreen() {
                             toast(context, R.string.fingerprint_setup_failed)
                             return@turnOn
                         }
-                        Biometric.prompt(activity, context.getString(R.string.unlock_with_fingerprint), context.getString(R.string.fingerprint_sub), context.getString(R.string.cancel), cipher, onError = { e -> if (e != null) toast(context, e) }) { unlocked ->
+                        Biometric.prompt(activity, texts.getString(R.string.unlock_with_fingerprint), texts.getString(R.string.fingerprint_sub), texts.getString(R.string.cancel), cipher, onError = { e -> if (e != null) toast(context, e) }) { unlocked ->
                             if (c.vault.enableFingerprint(unlocked)) toast(context, R.string.fingerprint_on) else toast(context, R.string.fingerprint_setup_failed)
                             refresh++
                         }
@@ -145,9 +147,10 @@ fun SettingsScreen() {
                 }
                 GroupChoice(stringResource(R.string.vault_timeout), VAULT_TIMEOUTS.map { it to timeoutLabel(context, it) }, settings.vaultTimeout, icon = Icons.Outlined.Timer) { t ->
                     val change = {
-                        set { it.copy(vaultTimeout = t) }
-                        c.vault.timeoutChanged(t)
-                        if (t == -2L) toast(context, R.string.never_lock_warning)
+                        set(then = {
+                            c.vault.timeoutChanged(t)
+                            if (t == -2L) toast(context, R.string.never_lock_warning)
+                        }) { it.copy(vaultTimeout = t) }
                     }
                     if (SettingsBackups.looseness(t) > SettingsBackups.looseness(settings.vaultTimeout)) easier = change else change()
                 }
@@ -166,7 +169,7 @@ fun SettingsScreen() {
                 GroupSwitch(stringResource(R.string.show_icons), stringResource(R.string.show_icons_sub), checked = settings.showIcons, icon = Icons.Outlined.Language) { on -> set { it.copy(showIcons = on) } }
                 GroupSwitch(stringResource(R.string.codes_in_vault), stringResource(R.string.codes_in_vault_sub), checked = settings.showTotpInList, icon = Icons.Outlined.Password) { on -> set { it.copy(showTotpInList = on) } }
                 GroupSwitch(stringResource(R.string.copy_code_after_password), stringResource(R.string.copy_code_after_password_sub), checked = settings.copyTotpAfterPassword, icon = Icons.Outlined.ContentPaste) { on -> set { it.copy(copyTotpAfterPassword = on) } }
-                GroupChoice(stringResource(R.string.default_match), listOf<Int?>(null, 1, 2, 3, 4, 5).map { m -> m to (if (m == null) context.getString(R.string.match_base_domain) else matchLabel(context, m).substringAfter(" · ")) }, settings.defaultMatch, icon = Icons.Outlined.Link) { m -> set { it.copy(defaultMatch = m) } }
+                GroupChoice(stringResource(R.string.default_match), listOf<Int?>(null, 1, 2, 3, 4, 5).map { m -> m to (if (m == null) texts.getString(R.string.match_base_domain) else matchLabel(context, m).substringAfter(" · ")) }, settings.defaultMatch, icon = Icons.Outlined.Link) { m -> set { it.copy(defaultMatch = m) } }
                 GroupSwitch(stringResource(R.string.sync_on_unlock), checked = settings.syncOnUnlock, icon = Icons.Outlined.Sync) { on -> set { it.copy(syncOnUnlock = on) } }
             }
 
@@ -193,8 +196,8 @@ fun SettingsScreen() {
     }
     if (pinDialog) PinDialog(settings.pinNeedsPasswordOnRestart, onDismiss = { pinDialog = false }) { pin, askAfterRestart ->
         pinDialog = false
-        set { it.copy(pinNeedsPasswordOnRestart = askAfterRestart) }
-        scope.launch {
+        c.appScope.launch(Dispatchers.Main) {
+            if (!c.settings.update { it.copy(pinNeedsPasswordOnRestart = askAfterRestart) }) return@launch
             if (c.vault.enablePin(pin, persistent = !askAfterRestart)) toast(context, R.string.pin_on)
             refresh++
         }
@@ -233,7 +236,7 @@ private fun AutofillGroup(refresh: Int) {
 /** Setting a PIN: 4 to 16 digits, twice, and whether it should work after VaultCtrl restarts. */
 @Composable
 private fun PinDialog(askDefault: Boolean, onDismiss: () -> Unit, onSet: (String, Boolean) -> Unit) {
-    val context = LocalContext.current
+    val texts = LocalResources.current
     var pin by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
     var ask by remember { mutableStateOf(askDefault) }
@@ -261,8 +264,8 @@ private fun PinDialog(askDefault: Boolean, onDismiss: () -> Unit, onSet: (String
         confirmButton = {
             TextButton(onClick = {
                 when {
-                    pin.length !in PIN_MIN..PIN_MAX -> error = context.getString(R.string.use_4_to_16_digits)
-                    pin != again -> error = context.getString(R.string.pins_dont_match)
+                    pin.length !in PIN_MIN..PIN_MAX -> error = texts.getString(R.string.use_4_to_16_digits)
+                    pin != again -> error = texts.getString(R.string.pins_dont_match)
                     else -> onSet(pin, ask)
                 }
             }) { Text(stringResource(R.string.save)) }

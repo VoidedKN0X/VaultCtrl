@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -101,6 +102,7 @@ private fun Input(label: String, value: String, onChange: (String) -> Unit, secr
 @Composable
 fun EditScreen(route: EditRoute) {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val c = context.container
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
@@ -112,7 +114,7 @@ fun EditScreen(route: EditRoute) {
         when {
             original != null -> original
             route.cloneOf.isNotEmpty() -> vault?.items?.firstOrNull { it.id == route.cloneOf }?.let {
-                it.copy(id = "", name = context.getString(R.string.clone_name, it.name), raw = JsonObject(emptyMap()), attachments = emptyList(), history = emptyList(), revision = "", created = "", deleted = null)
+                it.copy(id = "", name = texts.getString(R.string.clone_name, it.name), raw = JsonObject(emptyMap()), attachments = emptyList(), history = emptyList(), revision = "", created = "", deleted = null)
             } ?: Item.new(route.kind)
             else -> Item.new(route.kind).copy(
                 folderId = route.folderId.ifEmpty { null },
@@ -133,8 +135,8 @@ fun EditScreen(route: EditRoute) {
     val v = vault
 
     fun save() {
-        if (it.name.isBlank()) { error = context.getString(R.string.give_it_a_name); return }
-        if (isNew && !it.orgId.isNullOrEmpty() && collections.isEmpty()) { error = context.getString(R.string.err_pick_collection); return }
+        if (it.name.isBlank()) { error = texts.getString(R.string.give_it_a_name); return }
+        if (isNew && !it.orgId.isNullOrEmpty() && collections.isEmpty()) { error = texts.getString(R.string.err_pick_collection); return }
         busy = true
         error = null
         val toSave = recordHistory(original ?: Item(), it.copy(name = it.name.trim()), Dates.isoNow())
@@ -169,9 +171,9 @@ fun EditScreen(route: EditRoute) {
             }
             Input(stringResource(R.string.name), it.name, { s -> it = it.copy(name = s) }, words = true)
             if (v != null) {
-                ChoiceInput(stringResource(R.string.folder), listOf<String?>(null).map { f -> f to context.getString(R.string.no_folder) } + v.folders.map { f -> f.id to f.name }, it.folderId) { f -> it = it.copy(folderId = f) }
+                ChoiceInput(stringResource(R.string.folder), listOf<String?>(null).map { f -> f to texts.getString(R.string.no_folder) } + v.folders.map { f -> f.id to f.name }, it.folderId) { f -> it = it.copy(folderId = f) }
                 if (isNew && v.orgs.isNotEmpty()) {
-                    ChoiceInput(stringResource(R.string.owner), listOf<String?>(null).map { o -> o to context.getString(R.string.you_personal_vault) } + v.orgs.filter { o -> o.enabled }.map { o -> o.id to o.name }, it.orgId) { o ->
+                    ChoiceInput(stringResource(R.string.owner), listOf<String?>(null).map { o -> o to texts.getString(R.string.you_personal_vault) } + v.orgs.filter { o -> o.enabled }.map { o -> o.id to o.name }, it.orgId) { o ->
                         it = it.copy(orgId = o)
                         collections = emptySet()
                     }
@@ -206,7 +208,7 @@ fun EditScreen(route: EditRoute) {
                         Input(stringResource(R.string.website_uri), u.uri, { s -> it = it.copy(login = it.login.copy(uris = it.login.uris.toMutableList().also { l -> l[i] = u.copy(uri = s) })) }, keyboard = KeyboardType.Uri, trailing = {
                             IconButton(onClick = { it = it.copy(login = it.login.copy(uris = it.login.uris.toMutableList().also { l -> l.removeAt(i) })) }) { Icon(Icons.Outlined.Close, stringResource(R.string.remove)) }
                         })
-                        ChoiceInput(stringResource(R.string.match_detection), listOf<Int?>(null, 0, 1, 2, 3, 4, 5).map { m -> m to (if (m == null) context.getString(R.string.default_) else matchLabel(context, m).substringAfter(" · ")) }, u.match) { m ->
+                        ChoiceInput(stringResource(R.string.match_detection), listOf<Int?>(null, 0, 1, 2, 3, 4, 5).map { m -> m to (if (m == null) texts.getString(R.string.default_) else matchLabel(context, m).substringAfter(" · ")) }, u.match) { m ->
                             it = it.copy(login = it.login.copy(uris = it.login.uris.toMutableList().also { l -> l[i] = u.copy(match = m) }))
                         }
                     }
@@ -306,10 +308,10 @@ private fun linkOptions(kind: Int): List<Long> = when (kind) {
 
 @Composable
 private fun AddFieldRow(itemKind: Int, onAdd: (Field) -> Unit) {
-    val context = LocalContext.current
+    val texts = LocalResources.current
     var kind by remember { mutableStateOf(0) }
-    val options = listOf(0 to context.getString(R.string.text), 1 to context.getString(R.string.hidden), 2 to context.getString(R.string.checkbox)) +
-        (if (linkOptions(itemKind).isNotEmpty()) listOf(3 to context.getString(R.string.linked)) else emptyList())
+    val options = listOf(0 to texts.getString(R.string.text), 1 to texts.getString(R.string.hidden), 2 to texts.getString(R.string.checkbox)) +
+        (if (linkOptions(itemKind).isNotEmpty()) listOf(3 to texts.getString(R.string.linked)) else emptyList())
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f)) { ChoiceInput(stringResource(R.string.type), options, kind) { k -> kind = k } }
         TextButton(onClick = { onAdd(Field("", if (kind == 2) "false" else "", kind, if (kind == 3) linkOptions(itemKind).first() else null)) }) {

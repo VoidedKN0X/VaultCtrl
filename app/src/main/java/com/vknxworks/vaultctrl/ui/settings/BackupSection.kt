@@ -31,7 +31,6 @@ import com.vknxworks.vaultctrl.ui.components.GroupRow
 import com.vknxworks.vaultctrl.ui.theme.CtrlColors
 import com.vknxworks.vaultctrl.ui.theme.PulseAccent
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -50,15 +49,15 @@ fun BackupGroup() {
         if (uri == null) return@rememberLauncherForActivityResult
         val app = context.applicationContext
         c.appScope.launch {
-            // The app may only just have started again, and settings that weren't read would be saved as the standard ones.
-            c.settings.loaded.first { it }
             val ok = runCatching {
                 withContext(Dispatchers.IO) {
-                    if (c.settings.unreadable) {
+                    // From what is saved: Android may have started VaultCtrl anew while the place was being chosen.
+                    val own = c.settings.known()
+                    if (own == null) {
                         ChosenFile.deleteIfEmpty(app.contentResolver, uri)
                         error("can't be read")
                     }
-                    val text = SettingsBackups.export(SettingsBackups.from(c.settings.settings.value, PulseAccent.enabled, PulseAccent.reduceTransparency))
+                    val text = SettingsBackups.export(SettingsBackups.from(own, PulseAccent.enabled, PulseAccent.reduceTransparency))
                     ChosenFile.write(app.contentResolver, uri) { it.write(text.toByteArray(Charsets.UTF_8)) }
                 }
             }.isSuccess
@@ -95,7 +94,8 @@ fun BackupGroup() {
                     val app = context.applicationContext
                     c.appScope.launch {
                         val before = c.settings.settings.value.vaultTimeout
-                        c.settings.update { SettingsBackups.apply(b, it) }
+                        // What couldn't be saved says so itself.
+                        if (!c.settings.update { SettingsBackups.apply(b, it) }) return@launch
                         val after = c.settings.settings.value.vaultTimeout
                         if (after != before) c.vault.timeoutChanged(after)
                         withContext(Dispatchers.Main) {

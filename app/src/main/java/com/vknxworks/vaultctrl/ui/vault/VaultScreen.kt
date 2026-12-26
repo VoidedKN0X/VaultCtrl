@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -73,6 +74,7 @@ import com.vknxworks.vaultctrl.ui.theme.Gutter
 @Composable
 fun VaultScreen() {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val c = context.container
     val nav = LocalNavigator.current
     val vault by c.vault.vault.collectAsStateWithLifecycle()
@@ -85,10 +87,10 @@ fun VaultScreen() {
         c.vault.messages.collect { m ->
             when (m) {
                 VaultManager.MSG_SYNCED -> toast(context, R.string.vault_synced)
-                VaultManager.MSG_OFFLINE -> toast(context, context.getString(R.string.couldnt_sync, context.getString(R.string.err_unreachable)))
+                VaultManager.MSG_OFFLINE -> toast(context, texts.getString(R.string.couldnt_sync, texts.getString(R.string.err_unreachable)))
                 VaultManager.MSG_SESSION_ENDED -> toast(context, R.string.err_session_ended)
                 VaultManager.MSG_NOT_SAVED -> toast(context, R.string.not_saved)
-                else -> toast(context, context.getString(R.string.couldnt_sync, errorText(context, Exception(m))))
+                else -> toast(context, texts.getString(R.string.couldnt_sync, errorText(context, Exception(m))))
             }
         }
     }
@@ -153,28 +155,28 @@ fun VaultScreen() {
                         }
                         if (settings.showTotpInList) {
                             val n = live.count { it.kind == ItemType.LOGIN && it.login.totp.isNotEmpty() }
-                            GroupRow(stringResource(R.string.verification_codes), icon = Icons.Outlined.Pin, value = n.toString(), onClick = { nav.navigate(ListRoute("codes", context.getString(R.string.verification_codes))) })
+                            GroupRow(stringResource(R.string.verification_codes), icon = Icons.Outlined.Pin, value = n.toString(), onClick = { nav.navigate(ListRoute("codes", texts.getString(R.string.verification_codes))) })
                         }
                     }
                 }
                 item {
                     Group(stringResource(R.string.folders)) {
                         v.folders.forEach { f ->
-                            GroupRow(f.name.ifEmpty { context.getString(R.string.no_name) }, icon = Icons.Outlined.Folder, value = live.count { it.folderId == f.id }.toString(), onClick = { nav.navigate(ListRoute("folder:${f.id}", f.name)) })
+                            GroupRow(f.name.ifEmpty { texts.getString(R.string.no_name) }, icon = Icons.Outlined.Folder, value = live.count { it.folderId == f.id }.toString(), onClick = { nav.navigate(ListRoute("folder:${f.id}", f.name)) })
                         }
-                        GroupRow(stringResource(R.string.no_folder), icon = Icons.Outlined.FolderOff, value = live.count { it.folderId == null && it.orgId == null }.toString(), onClick = { nav.navigate(ListRoute("nofolder", context.getString(R.string.no_folder))) })
+                        GroupRow(stringResource(R.string.no_folder), icon = Icons.Outlined.FolderOff, value = live.count { it.folderId == null && it.orgId == null }.toString(), onClick = { nav.navigate(ListRoute("nofolder", texts.getString(R.string.no_folder))) })
                     }
                 }
                 if (v.collections.isNotEmpty()) item {
                     Group(stringResource(R.string.collections)) {
                         v.collections.forEach { col ->
-                            GroupRow(col.name.ifEmpty { context.getString(R.string.no_name) }, icon = Icons.Outlined.Inventory2, value = live.count { col.id in it.collectionIds }.toString(), onClick = { nav.navigate(ListRoute("collection:${col.id}", col.name)) })
+                            GroupRow(col.name.ifEmpty { texts.getString(R.string.no_name) }, icon = Icons.Outlined.Inventory2, value = live.count { col.id in it.collectionIds }.toString(), onClick = { nav.navigate(ListRoute("collection:${col.id}", col.name)) })
                         }
                     }
                 }
                 item {
                     Group {
-                        GroupRow(stringResource(R.string.trash), icon = Icons.Outlined.Delete, value = v.items.count { it.deleted != null }.toString(), onClick = { nav.navigate(ListRoute("trash", context.getString(R.string.trash))) })
+                        GroupRow(stringResource(R.string.trash), icon = Icons.Outlined.Delete, value = v.items.count { it.deleted != null }.toString(), onClick = { nav.navigate(ListRoute("trash", texts.getString(R.string.trash))) })
                     }
                 }
                 if (account != null && account.lastSync == 0L) item {

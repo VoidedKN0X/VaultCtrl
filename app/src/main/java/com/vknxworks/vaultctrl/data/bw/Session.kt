@@ -232,6 +232,9 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         throw e
     }
 
+    /** You asked for it yourself: a login the server refused may go out once more. */
+    fun allowLogin() = api.allowLogin()
+
     /** Logging out may delete the last items there are: see [Account.refused]. */
     fun mayBeLast(): Boolean = account().refused && rawCopy().arr("ciphers").isNotEmpty()
 

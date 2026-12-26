@@ -49,6 +49,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +67,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
@@ -182,6 +185,7 @@ fun LockBadge() {
 @Composable
 fun LockScreen(onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val c = context.container
     val vm = c.vault
     val activity = context.findActivity()
@@ -206,9 +210,9 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
                 vm.store.tooManyTries() -> tooManyTries to true
                 vm.store.passwordOnly() -> onlyPassword to false
                 vm.copyDamaged -> copyDamaged to false
-                !vm.store.pinAvailable() && u.pinSet && u.pinFailures >= 5 -> context.getString(R.string.too_many_pins) to false
-                !vm.store.pinAvailable() && u.pinSet -> context.getString(R.string.pin_after_restart) to false
-                u.bioWrapped.isNotEmpty() && !vm.fingerprintAllowed() && !vm.store.pinAvailable() -> context.getString(R.string.fingerprint_needs_password) to false
+                !vm.store.pinAvailable() && u.pinSet && u.pinFailures >= 5 -> texts.getString(R.string.too_many_pins) to false
+                !vm.store.pinAvailable() && u.pinSet -> texts.getString(R.string.pin_after_restart) to false
+                u.bioWrapped.isNotEmpty() && !vm.fingerprintAllowed() && !vm.store.pinAvailable() -> texts.getString(R.string.fingerprint_needs_password) to false
                 else -> null
             },
         )
@@ -226,17 +230,17 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
         if (a.isFinishing || a.isDestroyed || busy) return
         when (val r = vm.biometricUnlockCipher()) {
             is UnlockKeys.Unwrap.Ready -> Biometric.prompt(
-                a, context.getString(R.string.unlock_vaultctrl), account?.email ?: "", context.getString(R.string.use_master_password), r.cipher,
+                a, texts.getString(R.string.unlock_vaultctrl), account?.email ?: "", texts.getString(R.string.use_master_password), r.cipher,
                 onError = { e -> if (e != null) message = e to true },
             ) { unlocked ->
                 busy = true
                 scope.launch {
-                    if (!vm.unlockBiometric(unlocked)) message = context.getString(R.string.fingerprint_failed) to true
+                    if (!vm.unlockBiometric(unlocked)) message = texts.getString(R.string.fingerprint_failed) to true
                     busy = false
                 }
             }
-            UnlockKeys.Unwrap.Invalidated -> message = context.getString(R.string.fingerprint_changed) to true
-            UnlockKeys.Unwrap.Unavailable -> message = context.getString(R.string.fingerprint_gone) to true
+            UnlockKeys.Unwrap.Invalidated -> message = texts.getString(R.string.fingerprint_changed) to true
+            UnlockKeys.Unwrap.Unavailable -> message = texts.getString(R.string.fingerprint_gone) to true
         }
     }
 
@@ -252,13 +256,13 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
         if (password.isEmpty() || busy) return
         val p = password
         busy = true
-        message = context.getString(R.string.unlocking) to false
+        message = texts.getString(R.string.unlocking) to false
         scope.launch {
             val err = vm.unlockPassword(p)
             password = ""
             busy = false
             if (err != null) {
-                message = context.getString(if (err == VaultManager.UnlockError.UNSUPPORTED) R.string.err_v2 else R.string.wrong_master_password) to true
+                message = texts.getString(if (err == VaultManager.UnlockError.UNSUPPORTED) R.string.err_v2 else R.string.wrong_master_password) to true
                 wrongShake()
             }
         }
@@ -270,7 +274,7 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
         // A PIN sent while another is being checked is dropped (VaultManager checks one at a time).
         if (busy) return
         busy = true
-        message = context.getString(R.string.unlocking) to false
+        message = texts.getString(R.string.unlocking) to false
         scope.launch {
             val r = vm.unlockPin(p)
             pin = ""
@@ -278,12 +282,12 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
             when (r) {
                 VaultManager.PinResult.Ok -> {}
                 is VaultManager.PinResult.Wrong -> {
-                    message = (if (r.left == 0) context.getString(R.string.too_many_pins) else plural(context, r.left, R.string.wrong_pin_one, R.string.wrong_pin_many)) to true
+                    message = (if (r.left == 0) texts.getString(R.string.too_many_pins) else plural(context, r.left, R.string.wrong_pin_one, R.string.wrong_pin_many)) to true
                     if (!vm.store.pinAvailable()) usePin = false
                     wrongShake()
                 }
                 is VaultManager.PinResult.Refused -> if (r.why != VaultManager.UnlockError.BUSY) {
-                    message = context.getString(
+                    message = texts.getString(
                         when (r.why) {
                             VaultManager.UnlockError.PIN_LIMIT -> R.string.too_many_pins
                             VaultManager.UnlockError.PASSWORD_LIMIT -> if (vm.store.tooManyTries()) R.string.too_many_tries else R.string.only_password
@@ -352,11 +356,13 @@ fun logOutBody(vm: VaultManager): String = stringResource(if (vm.mayBeLast()) R.
 fun logOutLabel(vm: VaultManager): String = stringResource(if (vm.store.hasCopy()) R.string.log_out_and_copy else R.string.log_out)
 
 @Composable
-private fun LockHeader(title: String, meta: String, message: String?, isError: Boolean) {
+private fun LockHeader(title: String, meta: String, message: String?, isError: Boolean, badge: Boolean = true) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(40.dp))
-        LockBadge()
-        Spacer(Modifier.height(28.dp))
+        if (badge) {
+            Spacer(Modifier.height(40.dp))
+            LockBadge()
+            Spacer(Modifier.height(28.dp))
+        }
         SectionLabel(stringResource(R.string.label_lock_brand))
         Spacer(Modifier.height(8.dp))
         Text(title, style = MaterialTheme.typography.headlineMedium.copy(fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-0.035).em), textAlign = TextAlign.Center, color = CtrlColors.Text)
@@ -446,13 +452,12 @@ private fun PinPadScreen(
     val haptics = LocalHapticFeedback.current
     Surface(Modifier.fillMaxSize().blockTouches().pulseBackground(), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding()) {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 32.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    LockHeader(title, meta, message, isError)
+            // Low and wide (the phone on its side): the digits next to the dots, or they would be below the edge.
+            val low = maxHeight < 480.dp && maxWidth > maxHeight
+            val gap = if (low) 8.dp else 12.dp
+            val head: @Composable (Modifier) -> Unit = { modifier ->
+                Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+                    LockHeader(title, meta, message, isError, badge = !low)
                     Spacer(Modifier.height(24.dp))
                     Box(Modifier.height(20.dp).offset { IntOffset(shake.roundToInt(), 0) }, contentAlignment = Alignment.Center) {
                         if (checking) {
@@ -466,11 +471,13 @@ private fun PinPadScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.height(28.dp))
+                    if (!low) Spacer(Modifier.height(28.dp))
                 }
-                Column(Modifier.fillMaxWidth().widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            }
+            val keys: @Composable (Modifier) -> Unit = { modifier ->
+                Column(modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
                     listOf("123", "456", "789").forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                             row.forEach { d ->
                                 DigitKey(d.toString(), enabled, Modifier.weight(1f)) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -479,7 +486,7 @@ private fun PinPadScreen(
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         Box(Modifier.weight(1f)) {
                             when {
                                 showConfirm -> PadKey(enabled, onConfirm, CtrlColors.Accent, null, null) {
@@ -488,7 +495,7 @@ private fun PinPadScreen(
                                 onBiometric != null -> PadKey(true, onBiometric, Color.Transparent, CtrlColors.AccentText, stringResource(R.string.use_fingerprint)) {
                                     Icon(Icons.Outlined.Fingerprint, null, Modifier.size(26.dp), tint = CtrlColors.AccentText)
                                 }
-                                else -> Spacer(Modifier.fillMaxWidth().height(68.dp))
+                                else -> Spacer(Modifier.fillMaxWidth().height(LocalKeyHeight.current))
                             }
                         }
                         DigitKey("0", enabled, Modifier.weight(1f)) {
@@ -505,15 +512,39 @@ private fun PinPadScreen(
                     bottom()
                 }
             }
+            if (low) {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp), contentAlignment = Alignment.Center) { head(Modifier.fillMaxWidth()) }
+                    Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        CompositionLocalProvider(LocalKeyHeight provides 56.dp) { keys(Modifier) }
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 32.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    head(Modifier)
+                    keys(Modifier)
+                }
+            }
         }
     }
 }
+
+/** Smaller keys when the phone lies on its side. */
+private val LocalKeyHeight = compositionLocalOf { 68.dp }
 
 @Composable
 private fun PadKey(enabled: Boolean, onClick: () -> Unit, container: Color, border: Color?, description: String?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val shape = CtrlShapes.Key
     Box(
-        modifier.fillMaxWidth().height(68.dp).clip(shape).background(container)
+        modifier.fillMaxWidth().height(LocalKeyHeight.current).background(container, shape).clip(shape)
             .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { if (description != null) contentDescription = description }

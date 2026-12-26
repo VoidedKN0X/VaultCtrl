@@ -563,4 +563,14 @@
     <string name="copy_only_locks">Tant que cette copie est là, l\'expiration du délai ne déconnecte pas. Elle verrouille, puis demande votre mot de passe principal.</string>
     <string name="only_password">Déverrouillez avec votre mot de passe principal.</string>
     <string name="err_empty_copy_shut">selon le serveur, ce coffre est vide, et la copie sur ce téléphone ne peut pas être lue pour l\'instant</string>
+    <string name="settings_unreadable">Vos réglages ne peuvent pas être lus</string>
+    <string name="settings_unreadable_body">Le fichier de vos réglages est endommagé ou vide. Rien n\'a été modifié. Tant qu\'il ne peut pas être lu, les réglages par défaut s\'appliquent, avec tout ce qui masque ou protège activé, et les changements de réglages ne sont pas enregistrés.</string>
+    <string name="settings_unreadable_try_again">Réessayer</string>
+    <string name="settings_unreadable_start_over">Recommencer</string>
+    <string name="settings_unreadable_still">Les réglages ne peuvent toujours pas être lus.</string>
+    <string name="settings_unreadable_sure">Recommencer avec les réglages par défaut ?</string>
+    <string name="settings_unreadable_sure_body">Vous devrez refaire vos propres réglages, y compris le délai de verrouillage du coffre. Le fichier endommagé est conservé. Votre coffre n\'est pas touché.</string>
+    <string name="settings_unreadable_back">Retour</string>
+    <string name="settings_unreadable_failed">Cela n\'a pas fonctionné.</string>
+    <string name="setting_not_saved">Non enregistré : la mémoire est peut-être pleine.</string>
 </resources>

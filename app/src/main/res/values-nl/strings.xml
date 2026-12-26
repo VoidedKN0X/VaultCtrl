@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Dutch (Belgium and the Netherlands), informal "je". Android uses it when the phone is set to Dutch. -->
 <resources>
+    <string name="app_name">VaultCtrl</string>
+    <string name="source_subtitle">github.com/VoidedKN0X/VaultCtrl</string>
+    <string name="licence_subtitle">GNU General Public License v3.0</string>
+    <string name="about_footer">VaultCtrl %1$s · VKNXWorks</string>
+    <string name="label_lock_brand">VKNXWorks · Ctrl</string>
     <string name="group_about">Over</string>
     <string name="support_title">VaultCtrl steunen</string>
     <string name="bugs_title">Een fout melden</string>
@@ -559,4 +564,14 @@
     <string name="copy_only_locks">Zolang deze kopie er is, logt de kluis-time-out niet uit. Hij vergrendelt en vraagt dan je hoofdwachtwoord.</string>
     <string name="only_password">Ontgrendel met je hoofdwachtwoord.</string>
     <string name="err_empty_copy_shut">volgens de server is deze kluis leeg, en de kopie op deze telefoon kan nu niet worden gelezen</string>
+    <string name="settings_unreadable">Je instellingen kunnen niet gelezen worden</string>
+    <string name="settings_unreadable_body">Het bestand met je instellingen is beschadigd of leeg. Er is niets gewijzigd. Zolang het niet gelezen kan worden, gelden de standaardinstellingen, met alles wat iets verbergt of beschermt ingeschakeld, en worden wijzigingen van instellingen niet bewaard.</string>
+    <string name="settings_unreadable_try_again">Opnieuw proberen</string>
+    <string name="settings_unreadable_start_over">Opnieuw beginnen</string>
+    <string name="settings_unreadable_still">De instellingen kunnen nog steeds niet gelezen worden.</string>
+    <string name="settings_unreadable_sure">Opnieuw beginnen met de standaardinstellingen?</string>
+    <string name="settings_unreadable_sure_body">Je moet je eigen instellingen opnieuw maken, ook de time-out van de kluis. Het beschadigde bestand wordt bewaard. Je kluis blijft zoals hij is.</string>
+    <string name="settings_unreadable_back">Terug</string>
+    <string name="settings_unreadable_failed">Dat is niet gelukt.</string>
+    <string name="setting_not_saved">Niet opgeslagen: de opslag is misschien vol.</string>
 </resources>

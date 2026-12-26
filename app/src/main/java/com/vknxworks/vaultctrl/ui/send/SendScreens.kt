@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -134,10 +135,11 @@ private fun state(context: android.content.Context, s: Send): String? {
 @Composable
 private fun SendRow(s: Send, onOpen: () -> Unit) {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val c = context.container
-    val sub = listOfNotNull(state(context, s), if (s.hasPassword) context.getString(R.string.password) else null, context.getString(R.string.deletes_on, dateText(context, s.deletion))).joinToString(" · ")
+    val sub = listOfNotNull(state(context, s), if (s.hasPassword) texts.getString(R.string.password) else null, texts.getString(R.string.deletes_on, dateText(context, s.deletion))).joinToString(" · ")
     GroupRow(
-        s.name.ifEmpty { context.getString(if (s.broken) R.string.unreadable_name else R.string.no_name) },
+        s.name.ifEmpty { texts.getString(if (s.broken) R.string.unreadable_name else R.string.no_name) },
         sub,
         icon = if (s.kind == 1) Icons.Outlined.AttachFile else Icons.Outlined.Description,
         onClick = onOpen,
@@ -155,6 +157,7 @@ private val DELETION = listOf(3600L to R.string.one_hour, 86400L to R.string.one
 @Composable
 fun SendEditScreen(route: SendEditRoute) {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val c = context.container
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
@@ -183,8 +186,8 @@ fun SendEditScreen(route: SendEditRoute) {
     }
 
     fun save() {
-        if (s.name.isBlank()) { error = context.getString(R.string.give_it_a_name); return }
-        if (isNew && s.kind == 1 && file == null) { error = context.getString(R.string.choose_a_file); return }
+        if (s.name.isBlank()) { error = texts.getString(R.string.give_it_a_name); return }
+        if (isNew && s.kind == 1 && file == null) { error = texts.getString(R.string.choose_a_file); return }
         val now = Dates.now()
         val toSave = s.copy(
             name = s.name.trim(),
@@ -224,7 +227,7 @@ fun SendEditScreen(route: SendEditRoute) {
             if (original != null && !original.broken) {
                 Group(stringResource(R.string.send)) {
                     ValueRow(stringResource(R.string.link), c.vault.session?.sendLink(original) ?: "", copied = stringResource(R.string.link_copied))
-                    GroupRow(stringResource(R.string.views), original.maxAccess?.let { m -> context.getString(R.string.count_of_max, original.accessCount, m) } ?: original.accessCount.toString())
+                    GroupRow(stringResource(R.string.views), original.maxAccess?.let { m -> texts.getString(R.string.count_of_max, original.accessCount, m) } ?: original.accessCount.toString())
                     if (original.kind == 1) GroupRow(stringResource(R.string.file), "${original.fileName} · ${original.fileSize}")
                     state(context, original)?.let { GroupRow(it) }
                 }
@@ -240,9 +243,9 @@ fun SendEditScreen(route: SendEditRoute) {
                     PickerField(stringResource(R.string.choose_a_file), file?.first ?: stringResource(R.string.at_most_100mb), onClick = { c.vault.expectReturn(); pick.launch(arrayOf("*/*")) }, icon = Icons.Outlined.AttachFile)
                 }
                 FieldHeading(stringResource(R.string.options))
-                val delOptions = (if (isNew) emptyList() else listOf(-1L to dateText(context, original.deletion))) + DELETION.map { (secs, id) -> secs to context.getString(id) }
+                val delOptions = (if (isNew) emptyList() else listOf(-1L to dateText(context, original.deletion))) + DELETION.map { (secs, id) -> secs to texts.getString(id) }
                 ChoiceInput(stringResource(R.string.deletion_date), delOptions, deletion) { deletion = it }
-                val expOptions = listOf(0L to context.getString(R.string.never)) + (if (original?.expiration != null) listOf(-1L to dateText(context, original.expiration)) else emptyList()) + DELETION.map { (secs, id) -> secs to context.getString(id) }
+                val expOptions = listOf(0L to texts.getString(R.string.never)) + (if (original?.expiration != null) listOf(-1L to dateText(context, original.expiration)) else emptyList()) + DELETION.map { (secs, id) -> secs to texts.getString(id) }
                 ChoiceInput(stringResource(R.string.expiration_date), expOptions, expiration) { expiration = it }
                 CtrlTextField(
                     value = maxViews,

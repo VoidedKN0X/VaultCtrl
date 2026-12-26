@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -229,6 +230,7 @@ private fun ErrorLine(text: String?) {
 @Composable
 private fun LoginForm(go: (Step) -> Unit) {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val c = context.container
     val scope = rememberCoroutineScope()
     val settings by c.settings.settings.collectAsStateWithLifecycle()
@@ -244,9 +246,9 @@ private fun LoginForm(go: (Step) -> Unit) {
     fun submit(acceptLower: Boolean = false) {
         val mail = email.trim()
         when {
-            mail.isEmpty() || !mail.contains('@') -> { error = context.getString(R.string.enter_email); return }
-            password.isEmpty() -> { error = context.getString(R.string.enter_master_password); return }
-            region == "self" && server.isBlank() -> { error = context.getString(R.string.enter_server); return }
+            mail.isEmpty() || !mail.contains('@') -> { error = texts.getString(R.string.enter_email); return }
+            password.isEmpty() -> { error = texts.getString(R.string.enter_master_password); return }
+            region == "self" && server.isBlank() -> { error = texts.getString(R.string.enter_server); return }
         }
         if (busy) return
         busy = true
@@ -303,6 +305,7 @@ private fun LoginForm(go: (Step) -> Unit) {
 @Composable
 private fun ApiKeySheet(region: String, base: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val c = context.container
     val scope = rememberCoroutineScope()
     var id by remember { mutableStateOf("") }
@@ -325,7 +328,7 @@ private fun ApiKeySheet(region: String, base: String, onDismiss: () -> Unit) {
             ErrorLine(error)
             CtrlButton(stringResource(R.string.log_in), enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                 if (id.isBlank() || secret.isBlank() || pw.isEmpty()) {
-                    error = context.getString(R.string.fill_in_all_three)
+                    error = texts.getString(R.string.fill_in_all_three)
                     return@CtrlButton
                 }
                 busy = true
@@ -363,6 +366,7 @@ private fun supported(p: Int) = p in setOf(0, 1, 2, 3, 6)
 @Composable
 private fun TwoFactorScreen(s: Step.TwoFactor, onBack: () -> Unit, go: (Step) -> Unit) {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val vm = context.container.vault
     val scope = rememberCoroutineScope()
     // The order the Bitwarden apps prefer: Duo, YubiKey, authenticator, e-mail.
@@ -382,7 +386,7 @@ private fun TwoFactorScreen(s: Step.TwoFactor, onBack: () -> Unit, go: (Step) ->
         scope.launch {
             try {
                 val r = withContext(Dispatchers.IO) { s.p.login(tf) }
-                if (r is Login.TwoFactor) error = context.getString(R.string.code_didnt_work)
+                if (r is Login.TwoFactor) error = texts.getString(R.string.code_didnt_work)
                 else error = handle(context, s.p, r, go)
             } catch (e: Exception) {
                 error = errorText(context, e)
@@ -448,7 +452,7 @@ private fun TwoFactorScreen(s: Step.TwoFactor, onBack: () -> Unit, go: (Step) ->
             val t = code.trim()
             // A pasted Duo callback address: the same as the browser handing it back.
             if (t.startsWith("bitwarden://")) {
-                if (!vm.duoCallback(Uri.parse(t))) error = context.getString(R.string.code_didnt_work)
+                if (!vm.duoCallback(Uri.parse(t))) error = texts.getString(R.string.code_didnt_work)
             } else {
                 submit(t)
             }
@@ -476,6 +480,7 @@ private fun TwoFactorScreen(s: Step.TwoFactor, onBack: () -> Unit, go: (Step) ->
 @Composable
 private fun NewDeviceScreen(p: Pending, onBack: () -> Unit, go: (Step) -> Unit) {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -493,7 +498,7 @@ private fun NewDeviceScreen(p: Pending, onBack: () -> Unit, go: (Step) -> Unit) 
             scope.launch {
                 try {
                     val r = withContext(Dispatchers.IO) { p.login(newDeviceOtp = otp) }
-                    if (r == Login.NewDevice) error = context.getString(R.string.code_didnt_work) else error = handle(context, p, r, go)
+                    if (r == Login.NewDevice) error = texts.getString(R.string.code_didnt_work) else error = handle(context, p, r, go)
                 } catch (e: Exception) {
                     error = errorText(context, e)
                 } finally {

@@ -4,6 +4,19 @@ What changed in each VaultCtrl release. Every release on the [Releases page](htt
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.1.8 (2026-12-26)
+
+### Changed
+- **A login the server refused isn't sent again by itself.** After such a refusal VaultCtrl tried the same login again at every unlock and every sync of its own, and a server that blocks an address after some wrong tries could lock you out. Now it waits until you tap Sync, log in again, or start VaultCtrl anew: one try each time. The vault on this phone stays open to you, as before.
+- **The PIN page with the phone on its side:** the digits are beside the dots, so all of them can be reached without scrolling.
+- Newer versions of the libraries VaultCtrl is built with.
+
+### Fixed
+- **A damaged settings file no longer looks like settings of your own.** VaultCtrl went on with the standard settings and said nothing. Now it says so once the vault is open, changes nothing, and lets you try again or start over; the damaged file is kept. Until then the vault locks as soon as you leave the app.
+- **A setting that couldn't be saved is said**, for example on a full phone. The switch only jumped back, and a restored settings file was reported as restored. A vault timeout or "Never" that couldn't be saved is no longer half set.
+- The PIN keys keep their background while the PIN is checked.
+- An export that can't happen because your settings can't be read no longer leaves an empty file behind.
+
 ## v0.1.7 (2026-12-26)
 
 Checked before this release was published, on a Samsung Galaxy S9, with builds shrunk like the released one that could only reach a stand-in server, and a made-up vault: updating from 0.1.6 with a PIN; the master password asked before a fingerprint, a longer timeout, "Never", "Lock" instead of "Log out" and a new PIN, with a wrong and the right one, and not asked for stricter choices; five wrong ones in a row, the last after a restart, after which only the master password opened it; an empty vault from the server, with the saved copy opened, still there after a restart, and gone once the items were back; a server that refused the login, with what the log-out question says then; "Log out" as the timeout with a saved copy or a refused login, which locked instead, also after a restart in the first case; logging out and in again. **Not tried on a phone:** a real server, a real fingerprint (the build said there was one), using the server's empty vault for good, a copy from before a changed master password, attachments, and two-step login.

@@ -287,7 +287,7 @@ val Gutter = 20.dp
 @Composable
 fun VaultCtrlTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val pulseContext = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.runtime.remember(pulseContext.resources.configuration) { PulseAccent.load(pulseContext); 0 }
+    androidx.compose.runtime.remember(androidx.compose.ui.platform.LocalConfiguration.current) { PulseAccent.load(pulseContext); 0 }
     val palette = if (dark) CtrlPalettes.Dark else CtrlPalettes.Light
     CompositionLocalProvider(LocalCtrlColors provides palette) {
         MaterialTheme(

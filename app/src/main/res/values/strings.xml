@@ -592,4 +592,14 @@
     <string name="copy_only_locks">As long as this copy is here, the vault timeout doesn\'t log out. It locks, and then asks for your master password.</string>
     <string name="only_password">Unlock with your master password.</string>
     <string name="err_empty_copy_shut">the server says this vault is empty, and the copy on this phone can\'t be read now</string>
+    <string name="settings_unreadable">Your settings can\'t be read</string>
+    <string name="settings_unreadable_body">The file with your settings is damaged or empty. Nothing was changed. Until it can be read, the standard settings count, with everything that hides or protects something turned on, and changes to settings aren\'t saved.</string>
+    <string name="settings_unreadable_try_again">Try again</string>
+    <string name="settings_unreadable_start_over">Start over</string>
+    <string name="settings_unreadable_still">The settings still can\'t be read.</string>
+    <string name="settings_unreadable_sure">Start over with the standard settings?</string>
+    <string name="settings_unreadable_sure_body">You\'ll have to make your own settings again, the vault timeout included. The damaged file is kept. Your vault isn\'t touched.</string>
+    <string name="settings_unreadable_back">Back</string>
+    <string name="settings_unreadable_failed">That didn\'t work.</string>
+    <string name="setting_not_saved">Not saved: your phone\'s storage may be full.</string>
 </resources>

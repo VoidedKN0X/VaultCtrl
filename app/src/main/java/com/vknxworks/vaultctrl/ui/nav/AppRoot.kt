@@ -141,6 +141,15 @@ private fun MainScaffold() {
         }
     }
 
+    // Only here, with the vault open. Starting over is nothing for whoever finds the phone.
+    val settingsHere = androidx.compose.ui.platform.LocalContext.current.container.settings
+    val vaultHere = androidx.compose.ui.platform.LocalContext.current.container.vault
+    com.vknxworks.vaultctrl.ui.components.SettingsNotice(settingsHere.safe) {
+        // "Never" is gone with the old settings, and so is the copy of the key it was for.
+        settingsHere.known()?.let { vaultHere.timeoutChanged(it.vaultTimeout) }
+    }
+    com.vknxworks.vaultctrl.ui.components.NotSavedNotice(settingsHere.notSaved)
+
     // After a login with key-stretching settings below Bitwarden's defaults: say so once, with what to do.
     val adviceVault = androidx.compose.ui.platform.LocalContext.current.container.vault
     val kdfAdvice by adviceVault.kdfAdvice.collectAsStateWithLifecycle()

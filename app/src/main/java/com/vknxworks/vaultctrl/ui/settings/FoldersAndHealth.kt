@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -129,6 +130,7 @@ fun FoldersScreen() {
 @Composable
 fun HealthScreen() {
     val context = LocalContext.current
+    val texts = LocalResources.current
     val c = context.container
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
@@ -162,7 +164,7 @@ fun HealthScreen() {
                                 }
                                 exposed = counts
                             } catch (ex: Exception) {
-                                toast(context, context.getString(R.string.couldnt_check, errorText(context, ex)))
+                                toast(context, texts.getString(R.string.couldnt_check, errorText(context, ex)))
                             } finally {
                                 checking = null
                             }
