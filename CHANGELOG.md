@@ -17,7 +17,8 @@ Not checked on a phone yet.
 
 ### Fixed
 - **A sync only takes over a whole vault, and only this account's.** An answer without items could pass as a vault and empty the copy on this phone.
-- **An attachment that can't be downloaded no longer costs an earlier file.** VaultCtrl never writes over or deletes the file you picked before it has something to save. The settings export follows the same rule, and it waits until the settings are read: when they can't be, nothing is saved.
+- **The settings export waits until the settings are read.** Right after a start it could save the standard ones as if they were yours. When they can't be read, nothing is saved and an existing file you picked stays as it was.
+- When an attachment can't be downloaded or saved, no empty or half-written file stays behind.
 - Sync errors about the vault itself are now shown in your language.
 
 ## v0.1.6 (2026-12-25)
