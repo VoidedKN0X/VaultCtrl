@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vknxworks.vaultctrl.R
 import com.vknxworks.vaultctrl.container
+import com.vknxworks.vaultctrl.data.ChosenFile
 import com.vknxworks.vaultctrl.data.bw.Attachment
 import com.vknxworks.vaultctrl.data.bw.Health
 import com.vknxworks.vaultctrl.data.bw.IDENTITY_FIELDS
@@ -97,7 +98,9 @@ import com.vknxworks.vaultctrl.ui.nav.LocalNavigator
 import com.vknxworks.vaultctrl.ui.theme.CtrlColors
 import com.vknxworks.vaultctrl.ui.theme.CtrlType
 import com.vknxworks.vaultctrl.ui.theme.Gutter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -492,13 +495,18 @@ private fun AttachmentRow(item: Item, a: Attachment, canEdit: Boolean, guarded: 
         uri ?: return@rememberLauncherForActivityResult
         setBusy(true)
         scope.launch {
+            var fetched = false
             try {
                 val bytes = withContext(Dispatchers.IO) { c.vault.session!!.downloadAttachment(item.id, a.id) }
+                fetched = true
                 withContext(Dispatchers.IO) {
-                    try { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: error("no stream") } finally { bytes.fill(0) }
+                    try { ChosenFile.write(context.contentResolver, uri) { it.write(bytes) } } finally { bytes.fill(0) }
                 }
                 toast(context, R.string.attachment_saved)
             } catch (e: Exception) {
+                // Nothing to write: the empty file goes, an earlier one that was picked stays.
+                if (!fetched) withContext(NonCancellable + Dispatchers.IO) { ChosenFile.deleteIfEmpty(context.contentResolver, uri) }
+                if (e is CancellationException) throw e
                 toast(context, context.getString(R.string.couldnt_download, errorText(context, e)))
             } finally {
                 setBusy(false)

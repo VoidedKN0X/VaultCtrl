@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.vknxworks.vaultctrl.R
 import com.vknxworks.vaultctrl.container
+import com.vknxworks.vaultctrl.data.ChosenFile
 import com.vknxworks.vaultctrl.data.settings.BackupFormatException
 import com.vknxworks.vaultctrl.data.settings.SettingsBackup
 import com.vknxworks.vaultctrl.data.settings.SettingsBackups
@@ -30,6 +31,7 @@ import com.vknxworks.vaultctrl.ui.components.GroupRow
 import com.vknxworks.vaultctrl.ui.theme.CtrlColors
 import com.vknxworks.vaultctrl.ui.theme.PulseAccent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -46,11 +48,19 @@ fun BackupGroup() {
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = SettingsBackups.export(SettingsBackups.from(c.settings.settings.value, PulseAccent.enabled, PulseAccent.reduceTransparency))
         val app = context.applicationContext
         c.appScope.launch {
+            // The app may only just have started again, and settings that weren't read would be saved as the standard ones.
+            c.settings.loaded.first { it }
             val ok = runCatching {
-                withContext(Dispatchers.IO) { app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: error("no stream") }
+                withContext(Dispatchers.IO) {
+                    if (c.settings.unreadable) {
+                        ChosenFile.deleteIfEmpty(app.contentResolver, uri)
+                        error("can't be read")
+                    }
+                    val text = SettingsBackups.export(SettingsBackups.from(c.settings.settings.value, PulseAccent.enabled, PulseAccent.reduceTransparency))
+                    ChosenFile.write(app.contentResolver, uri) { it.write(text.toByteArray(Charsets.UTF_8)) }
+                }
             }.isSuccess
             withContext(Dispatchers.Main) { Toast.makeText(app, if (ok) R.string.backup_saved else R.string.backup_save_failed, Toast.LENGTH_LONG).show() }
         }

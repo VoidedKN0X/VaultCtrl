@@ -354,8 +354,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
 
     // ------------------------------------------------------------------------------- items
 
-    /** Creates or updates an item. New organisation items need at least one collection. */
-    /** Saves [item]; a new one with the [draft] of the editor it was typed in. */
+    /** Creates or updates [item]; a new one with the [draft] of the editor it was typed in. New organisation items need at least one collection. */
     fun saveItem(item: Item, collections: List<String>, draft: Draft? = null): Item {
         if (item.id.isEmpty()) {
             val mine = made("ciphers", draft)?.let(::rawItem)?.let(::decryptOne)
