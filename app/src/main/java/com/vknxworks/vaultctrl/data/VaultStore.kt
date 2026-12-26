@@ -134,9 +134,7 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
     /** A copy from before the server said the vault is empty is kept, whether it opens now or not. */
     fun hasCopy(): Boolean = files.file(COPY).exists()
 
-    override fun saveCache(v: JsonObject) {
-        save(CACHE, BwJson.encodeToString(JsonElement.serializer(), v).toByteArray(Charsets.UTF_8))
-    }
+    override fun saveCache(v: JsonObject): Boolean = save(CACHE, BwJson.encodeToString(JsonElement.serializer(), v).toByteArray(Charsets.UTF_8))
 
     // ------------------------------------------------------------------------------------ remembered KDF settings
 

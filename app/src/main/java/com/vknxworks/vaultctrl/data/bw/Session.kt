@@ -57,7 +57,7 @@ data class Account(
 interface Store {
     fun saveAccount(a: Account)
     fun saveTokens(t: Tokens)
-    fun saveCache(v: JsonObject)
+    fun saveCache(v: JsonObject): Boolean
 
     fun loadCopy(): SavedCopy
     /** False: it isn't on the disk. */
@@ -242,7 +242,8 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
             raw = o
             store.saveAccount(a)
         }
-        store.saveCache(o)
+        // Only once the whole vault is on the disk again.
+        if (store.saveCache(o)) (store.loadCopy() as? SavedCopy.Here)?.let { if (allBack(it.copy.vault, o)) store.dropCopy() }
         mustSync = false
         keys?.user?.copy()?.let { setUserKey(it) }
     }
@@ -259,8 +260,6 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
             if (saved is SavedCopy.Here && saved.copy.vault == old) return
             if (saved != SavedCopy.None) throw ApiException("the server says this vault is empty, and there is a saved copy already")
             if (!store.saveCopy(VaultCopy(account(), old))) throw ApiException("the server says this vault is empty, and a copy couldn't be saved")
-        } else if (saved is SavedCopy.Here && allBack(saved.copy.vault, answer)) {
-            store.dropCopy()
         }
     }
 

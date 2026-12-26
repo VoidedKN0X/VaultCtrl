@@ -27,7 +27,8 @@ class SessionMockTest {
         var cache: JsonObject? = null
         override fun saveAccount(a: Account) { account = a }
         override fun saveTokens(t: Tokens) { tokens = t }
-        override fun saveCache(v: JsonObject) { cache = v }
+        var cacheFull = false
+        override fun saveCache(v: JsonObject): Boolean = !cacheFull.also { if (!it) cache = v }
         var copy: VaultCopy? = null
         var full = false
         override fun loadCopy(): SavedCopy = copy?.let { SavedCopy.Here(it) } ?: SavedCopy.None
@@ -383,6 +384,12 @@ class SessionMockTest {
         assertTrue("$e", e is ApiException)
         assertEquals(one, store.cache)
         assertEquals(full, store.copy!!.vault)
+
+        // Everything back, but not saved on the phone: the copy stays.
+        store.cacheFull = true
+        s.applySync(full)
+        assertNotNull(store.copy)
+        store.cacheFull = false
 
         // Everything back: it goes by itself.
         s.applySync(full)
