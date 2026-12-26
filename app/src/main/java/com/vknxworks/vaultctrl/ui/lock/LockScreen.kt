@@ -197,11 +197,12 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
     var busy by remember { mutableStateOf(false) }
     val unlockDamaged = stringResource(R.string.unlock_damaged)
     val copyDamaged = stringResource(R.string.copy_damaged)
+    val tooManyTries = stringResource(R.string.too_many_tries)
     var message by remember(lockCount) {
         mutableStateOf<Pair<String, Boolean>?>(
             when {
                 vm.unlockDamaged() -> unlockDamaged to true
-                vm.store.passwordOnly() -> context.getString(R.string.too_many_tries) to true
+                vm.store.passwordOnly() -> tooManyTries to true
                 vm.copyDamaged -> copyDamaged to false
                 !vm.store.pinAvailable() && u.pinSet && u.pinFailures >= 5 -> context.getString(R.string.too_many_pins) to false
                 !vm.store.pinAvailable() && u.pinSet -> context.getString(R.string.pin_after_restart) to false

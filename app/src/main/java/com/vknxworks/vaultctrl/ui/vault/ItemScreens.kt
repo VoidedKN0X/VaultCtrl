@@ -247,7 +247,7 @@ fun ItemScreen(id: String, copy: Boolean = false) {
             if (item.attachments.isNotEmpty() || (canEdit && item.deleted == null)) {
                 Group(stringResource(R.string.attachments)) {
                     // The files themselves were only on the server.
-                    item.attachments.forEach { a -> if (copy) GroupRow(a.fileName.ifEmpty { context.getString(R.string.no_name) }, a.sizeName, icon = Icons.Outlined.AttachFile) else AttachmentRow(item, a, canEdit, ::guarded) { busy = it } }
+                    item.attachments.forEach { a -> if (copy) GroupRow(a.fileName.ifEmpty { stringResource(R.string.no_name) }, a.sizeName, icon = Icons.Outlined.AttachFile) else AttachmentRow(item, a, canEdit, ::guarded) { busy = it } }
                     if (canEdit && item.deleted == null) GroupRow(stringResource(R.string.add_attachment), icon = Icons.Outlined.AttachFile, onClick = { c.vault.expectReturn(); pickAttachment.launch(arrayOf("*/*")) })
                 }
             }
