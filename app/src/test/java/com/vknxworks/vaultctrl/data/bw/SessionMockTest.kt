@@ -477,8 +477,8 @@ class SessionMockTest {
             val full = store.loadCache()
             val profile = full["profile"] as JsonObject
             val changed = protectUserKey(kdfKey("changed password", s.account().salt(), s.account().kdf()), s.userKey()!!)
-            fun now(p: String) = store.tryPassword { s.checkPassword(p).wipe(); true }
-            fun copy(p: String) = store.tryPassword { checkNotNull(s.copiedVault(p)); s.copyHasPasswordOfNow() }
+            fun now(p: String) = store.tryPassword(s) { s.checkPassword(p).wipe(); true }
+            fun copy(p: String) = store.tryPassword(s) { checkNotNull(s.copiedVault(p)); s.copyHasPasswordOfNow() }
             val right = com.vknxworks.vaultctrl.data.VaultStore.PasswordTry.RIGHT
             val wrong = com.vknxworks.vaultctrl.data.VaultStore.PasswordTry.WRONG
             val limit = com.vknxworks.vaultctrl.data.VaultStore.PasswordTry.LIMIT
@@ -634,5 +634,48 @@ class SessionMockTest {
         sync.join(10_000)
         delete.join(10_000)
         assertEquals(listOf("account", "deleted"), order.toList())
+    }
+
+    /** The master password is being checked while a sync comes in: neither may wait for the other for good. */
+    @Test
+    fun checkingThePasswordAndASyncDoNotBlockEachOther() {
+        val dir = java.nio.file.Files.createTempDirectory("vault").toFile()
+        try {
+            val store = phone(dir)
+            val s = login("alex@example.test", store)
+            val cache = store.loadCache()
+            val inside = java.util.concurrent.CountDownLatch(1)
+            val go = java.util.concurrent.CountDownLatch(1)
+            var result: com.vknxworks.vaultctrl.data.VaultStore.PasswordTry? = null
+            val check = kotlin.concurrent.thread(isDaemon = true) {
+                result = store.tryPassword(s) {
+                    inside.countDown()
+                    go.await()
+                    s.checkPassword(PW).wipe()
+                    true
+                }
+            }
+            assertTrue(inside.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            val sync = kotlin.concurrent.thread(isDaemon = true) { s.applySync(cache) }
+            // Done, or standing still with the session's lock in its hands.
+            for (i in 1..100) if (sync.isAlive && sync.state != Thread.State.BLOCKED) Thread.sleep(20)
+            go.countDown()
+            check.join(10_000)
+            sync.join(10_000)
+            assertFalse("both stand still", check.isAlive || sync.isAlive)
+            assertEquals(com.vknxworks.vaultctrl.data.VaultStore.PasswordTry.RIGHT, result)
+
+            // Logged out in between: nothing is counted and nothing written.
+            val late = store.tryPassword(s) {
+                s.logout()
+                s.afterLastWrite { store.forgetAll() }
+                throw WrongSecretException()
+            }
+            assertEquals(com.vknxworks.vaultctrl.data.VaultStore.PasswordTry.NOT_CHECKED, late)
+            assertEquals(emptyList<String>(), left(dir))
+            assertFalse(store.passwordOnly())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

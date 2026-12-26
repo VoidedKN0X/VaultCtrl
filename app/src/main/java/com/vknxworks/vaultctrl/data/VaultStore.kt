@@ -6,6 +6,7 @@ import com.vknxworks.vaultctrl.data.bw.BwJson
 import com.vknxworks.vaultctrl.data.bw.Kdf
 import com.vknxworks.vaultctrl.data.bw.KdfGuard
 import com.vknxworks.vaultctrl.data.bw.SavedCopy
+import com.vknxworks.vaultctrl.data.bw.Session
 import com.vknxworks.vaultctrl.data.bw.Store
 import com.vknxworks.vaultctrl.data.bw.Tokens
 import com.vknxworks.vaultctrl.data.bw.VaultCopy
@@ -298,18 +299,19 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
      * password was the one the account has now: an older one, for the saved copy, only takes its own try back. Otherwise
      * someone who knows the old one could go on guessing the new one without end.
      */
-    fun tryPassword(check: () -> Boolean): PasswordTry {
-        if (tooManyTries()) return PasswordTry.LIMIT
-        val n = countPasswordTry()
-        return try {
-            if (check()) passwordRight() else uncountPasswordTry()
-            PasswordTry.RIGHT
-        } catch (e: WrongSecretException) {
-            if (n >= MAX_PASSWORD_FAILURES) PasswordTry.LIMIT else PasswordTry.WRONG
-        } catch (e: Throwable) {
-            uncountPasswordTry()
-            PasswordTry.NOT_CHECKED
-        }
+    fun tryPassword(s: Session, check: () -> Boolean): PasswordTry {
+        // Counting and settling only while logged in. The check itself holds no lock: it is slow, and asks the session for its account.
+        val n = s.ifLoggedIn { if (tooManyTries()) 0 else countPasswordTry() } ?: return PasswordTry.NOT_CHECKED
+        if (n == 0) return PasswordTry.LIMIT
+        val result = runCatching(check)
+        return s.ifLoggedIn {
+            val e = result.exceptionOrNull()
+            when {
+                e is WrongSecretException -> if (n >= MAX_PASSWORD_FAILURES) PasswordTry.LIMIT else PasswordTry.WRONG
+                e != null -> PasswordTry.NOT_CHECKED.also { uncountPasswordTry() }
+                else -> PasswordTry.RIGHT.also { if (result.getOrThrow()) passwordRight() else uncountPasswordTry() }
+            }
+        } ?: PasswordTry.NOT_CHECKED
     }
 
     private fun setPasswordTries(n: Int) {
@@ -375,7 +377,6 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
     }
 }
 
-/** The phone's secure storage doesn't answer right now. */
 /** What the end of the vault timeout does, by the chosen action. */
 enum class AtTimeout { LOCK, LOCK_FOR_PASSWORD, LOG_OUT }
 
@@ -386,6 +387,7 @@ fun atTimeout(action: String, savedCopy: Boolean, mayBeLast: Boolean): AtTimeout
     else -> AtTimeout.LOG_OUT
 }
 
+/** The phone's secure storage doesn't answer right now. */
 class StorageBusyException : Exception("the phone's secure storage didn't answer")
 
 @Serializable

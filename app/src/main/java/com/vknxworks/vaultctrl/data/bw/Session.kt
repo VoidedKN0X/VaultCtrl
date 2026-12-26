@@ -647,7 +647,12 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         api.setTokens(Tokens())
     }
 
-    /** Runs [block] unless this session was logged out; [afterLastWrite] waits for it. Null: logged out. */
+    /**
+     * Runs [block] unless this session was logged out; [afterLastWrite] waits for it. Null: logged out.
+     *
+     * The order of the locks is this session's own [lock] first (a sync saves while it holds it), then the store's, which
+     * [block] runs in. So nothing in [block] may ask the session for its account or its items, and nothing slow belongs there.
+     */
     fun <T : Any> ifLoggedIn(block: () -> T): T? = synchronized(store) { if (store.over) null else block() }
 
     /** For deleting what the app kept, after [logout]: a write that was still under way is done by then. */

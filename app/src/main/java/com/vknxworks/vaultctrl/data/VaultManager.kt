@@ -217,35 +217,43 @@ class VaultManager(
     /** After any unlock: keep the helper copies of the key up to date, then show the vault. */
     private suspend fun unlocked(withSecret: Boolean) {
         val s = session ?: return
-        s.ifLoggedIn { helperCopies(s, withSecret) } ?: return
+        s.userKey()?.let { user ->
+            try {
+                s.ifLoggedIn { helperCopies(user, withSecret) } ?: return
+                pinInMemory(s, user)
+            } finally {
+                user.wipe()
+            }
+        } ?: return
         awayAt = 0L
         refreshVault()
         s.ifLoggedIn { _state.value = State.UNLOCKED } ?: return
         if (settings.syncOnUnlock || copyDamaged) sync(quiet = true)
     }
 
-    private fun helperCopies(s: Session, withSecret: Boolean) {
-        val user = s.userKey() ?: return
-        try {
-            if (withSecret) store.markSecretUsed(bootCount())
-            val u = store.unlockState()
-            if (settings.vaultTimeout == -2L) {
-                keepNeverLock(u.autoWrapped, user)
-            } else if (u.autoWrapped.isNotEmpty() && !settingsRepo.unreadable) {
-                if (store.updateUnlock { it.copy(autoWrapped = "") } != null) UnlockKeys.deleteNeverLock()
-            }
-            // Its key is gone for good, and the vault was opened another way: turned off, as the lock screen said.
-            if (withSecret && fingerprintInvalid) disableFingerprint()
-            // A PIN that only lives in memory comes back once the master password was used (Bitwarden keeps the PIN
-            // itself encrypted with the user key for this).
-            if (u.pinSet && store.pinProtected() == null && u.pinEncrypted.isNotEmpty()) {
-                runCatching { dec(u.pinEncrypted, user) }.getOrNull()?.let { pin ->
-                    runCatching { pinProtect(pin, s.account(), user) }.getOrNull()?.let(store::setPinMemory)
-                }
-            }
-        } finally {
-            user.wipe()
+    /** Inside [Session.ifLoggedIn]. */
+    private fun helperCopies(user: SymKey, withSecret: Boolean) {
+        if (withSecret) store.markSecretUsed(bootCount())
+        val u = store.unlockState()
+        if (settings.vaultTimeout == -2L) {
+            keepNeverLock(u.autoWrapped, user)
+        } else if (u.autoWrapped.isNotEmpty() && !settingsRepo.unreadable) {
+            if (store.updateUnlock { it.copy(autoWrapped = "") } != null) UnlockKeys.deleteNeverLock()
         }
+        // Its key is gone for good, and the vault was opened another way: turned off, as the lock screen said.
+        if (withSecret && fingerprintInvalid) disableFingerprint()
+    }
+
+    /**
+     * A PIN that only lives in memory comes back once the master password was used (Bitwarden keeps the PIN itself encrypted
+     * with the user key for this). Slow, and it needs the account: not inside [Session.ifLoggedIn].
+     */
+    private fun pinInMemory(s: Session, user: SymKey) {
+        val u = store.unlockState()
+        if (!u.pinSet || store.pinProtected() != null || u.pinEncrypted.isEmpty()) return
+        val pin = runCatching { dec(u.pinEncrypted, user) }.getOrNull() ?: return
+        val wrapped = runCatching { pinProtect(pin, s.account(), user) }.getOrNull() ?: return
+        s.ifLoggedIn { store.setPinMemory(wrapped) }
     }
 
     /** The copy of [user] for "Never" as timeout: made when there is none, moved to a new key, or made again when its key is gone. */
@@ -284,14 +292,14 @@ class VaultManager(
         val s = session ?: return@withContext false
         store.askAgain()
         s.keep()
+        val user = s.userKey()
         s.ifLoggedIn {
             if (!checkKept()) return@ifLoggedIn false
-            val user = s.userKey() ?: return@ifLoggedIn true
+            if (user == null) return@ifLoggedIn true
             store.markSecretUsed(bootCount())
             if (settings.vaultTimeout == -2L) keepNeverLock(store.unlockState().autoWrapped, user)
-            user.wipe()
             true
-        } ?: false
+        }.also { user?.wipe() } ?: false
     }
 
     /** Unlock with the master password (slow KDF, off the main thread). Returns an error, or null. */
@@ -363,11 +371,11 @@ class VaultManager(
     private suspend fun counted(check: (Session) -> Boolean): Confirmed = confirming.withLock {
         withContext(Dispatchers.Default) {
             val s = session ?: return@withContext Confirmed.NotChecked
-            when (s.ifLoggedIn { store.tryPassword { check(s) } }) {
+            when (store.tryPassword(s) { check(s) }) {
                 VaultStore.PasswordTry.RIGHT -> Confirmed.Yes
                 VaultStore.PasswordTry.WRONG -> Confirmed.Wrong
                 VaultStore.PasswordTry.LIMIT -> tooManyTries()
-                VaultStore.PasswordTry.NOT_CHECKED, null -> Confirmed.NotChecked
+                VaultStore.PasswordTry.NOT_CHECKED -> Confirmed.NotChecked
             }
         }
     }
@@ -457,7 +465,8 @@ class VaultManager(
         val user = s.userKey() ?: return@withContext false
         try {
             val wrapped = pinProtect(pin, s.account(), user)
-            s.ifLoggedIn { store.setPinProtected(wrapped, persistent, pin.length, enc(pin, user)) } ?: false
+            val pinSealed = enc(pin, user)
+            s.ifLoggedIn { store.setPinProtected(wrapped, persistent, pin.length, pinSealed) } ?: false
         } catch (e: Exception) {
             false
         } finally {
