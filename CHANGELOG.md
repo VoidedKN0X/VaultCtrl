@@ -4,7 +4,9 @@ What changed in each VaultCtrl release. Every release on the [Releases page](htt
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
-## v0.1.8 (2026-12-26)
+## v0.1.8 (2026-12-27)
+
+Checked before this release was published, on a Samsung Galaxy S9 with a made-up vault on a stand-in server. In builds like the released one: updated from 0.1.7 with a PIN, a wrong PIN refused and the right one accepted; the PIN page on its side in German with large text, also with digits typed before the phone was turned; Vault, Send, Generator and You; "Sync now" on the You page and on the Vault page, in order, with a server error, after the session ended and without a server, one message each time. In test builds: the settings page in light and dark, also with large text; a refused login, which went out once at the first unlock, not at the next two, and once for each tap on Sync; a proxy's page, after which no new login was needed; logging in again after a refusal; "Never" and other vault timeouts, saved, not saved, and with damaged settings, with "Try again" and "Start over"; a switch that couldn't be saved; the settings saved to a file after Android had ended VaultCtrl behind the page for choosing it, and with settings damaged by then, which left no new file and an earlier good one as it was; and a pretended fingerprint and "Never" set in 0.1.7, which both still opened the vault, with the master password asked before the fingerprint was turned on again. **Not tried:** a real server or a real proxy, a real fingerprint, a server that really blocks an address, and a phone with full storage.
 
 ### Changed
 - **A login the server refused isn't sent again by itself.** After such a refusal VaultCtrl tried the same login again at every unlock and every sync of its own, and a server that blocks an address after some wrong tries could lock you out. Now it waits until you tap Sync, log in again, or start VaultCtrl anew: one try each time. The vault on this phone stays open to you, as before.
