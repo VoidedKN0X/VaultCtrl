@@ -7,10 +7,11 @@ deps.txt is the output of `./gradlew -q :app:dependencies --configuration releas
 Every resolved Maven coordinate is looked up in the OSV database (https://osv.dev, the source GitHub's
 and Google's advisories feed into) with one batch request; only names and versions of public libraries
 are sent. Advisories listed in .github/osv-ignore.txt (one id per line, "#" comments: say why) are
-waived. If OSV can't be reached the check warns and passes, so an outage never blocks a release; the
-weekly run catches up.
+waived. If OSV can't be reached the check warns and passes, so an outage never blocks a release. The
+weekly run sets OSV_REQUIRED=true: it tries three times, about a minute apart, and then fails, so it is
+never green without a check.
 """
-import json, os, re, sys, urllib.request
+import json, os, re, sys, time, urllib.request
 
 deps = set()
 for line in open(sys.argv[1], encoding="utf-8"):
@@ -35,15 +36,25 @@ if os.path.exists(path):
             ignore.add(line)
 
 body = json.dumps({"queries": [{"package": {"ecosystem": "Maven", "name": n}, "version": v} for n, v in deps]}).encode()
-try:
-    req = urllib.request.Request("https://api.osv.dev/v1/querybatch", data=body, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        results = json.load(r)["results"]
-    if len(results) != len(deps):
-        raise ValueError("unexpected answer")
-except Exception as e:  # noqa: BLE001
-    print(f"::warning title=Dependency check skipped::OSV could not be asked ({type(e).__name__}); {len(deps)} libraries not checked this time")
-    sys.exit(0)
+required = os.environ.get("OSV_REQUIRED") == "true"
+tries = 3 if required else 1
+for attempt in range(1, tries + 1):
+    try:
+        req = urllib.request.Request("https://api.osv.dev/v1/querybatch", data=body, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            results = json.load(r)["results"]
+        if len(results) != len(deps):
+            raise ValueError("unexpected answer")
+        break
+    except Exception as e:  # noqa: BLE001
+        if attempt < tries:
+            print(f"OSV could not be asked ({type(e).__name__}), try {attempt} of {tries}; trying again in a minute", flush=True)
+            time.sleep(60)
+        elif required:
+            sys.exit(f"::error title=Dependency check::The vulnerability database (osv.dev) could not be asked ({type(e).__name__}), {tries} tries. None of the {len(deps)} libraries were checked. Run this check again later.")
+        else:
+            print(f"::warning title=Dependency check skipped::OSV could not be asked ({type(e).__name__}); {len(deps)} libraries not checked this time")
+            sys.exit(0)
 
 bad = 0
 for (name, version), res in zip(deps, results):

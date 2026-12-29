@@ -33,9 +33,15 @@ jobs:
           cache-disabled: true
 
       - name: List the release build's libraries
+        env:
+          # app/build.gradle.kts stops on CI without a signing key; this job has none and signs nothing.
+          UNSIGNED_RELEASE: "true"
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath > deps.txt
 
       - name: Check them for known vulnerabilities
+        env:
+          # Fail when the database can't be asked, instead of passing without a check.
+          OSV_REQUIRED: "true"
         run: python3 -I .github/scripts/check-dependencies.py deps.txt
