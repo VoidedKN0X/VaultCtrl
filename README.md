@@ -54,7 +54,7 @@ VaultCtrl is not made by or affiliated with Bitwarden Inc. or the Vaultwarden pr
 
 **Launcher shortcuts** (long-press the icon): search the vault, new login, generator, lock vault. Each unlocks first.
 
-**Series features**: settings backup and restore (JSON, the same file as VaultCtrl for Linux, never your vault), You page, Hide in screenshots and Hide in recent apps (both on by default), colour from wallpaper, reduce transparency, English, Dutch, French and German following your phone's language, the Ctrl look (VaultCtrl's colour is blue).
+**Series features**: settings backup and restore (JSON, the same file as VaultCtrl for Linux, never your vault), You page, Hide in screenshots and Hide in recent apps (both on by default), colour from wallpaper, reduce transparency, short vibrations on tabs, switches and the PIN (Android's own touch feedback, which has its setting in Android), English, Dutch, French and German following your phone's language, the Ctrl look (VaultCtrl's colour is blue).
 
 ## Requirements
 
@@ -154,8 +154,6 @@ The unit tests include a small mock Bitwarden server (`app/src/test/.../mock/Moc
 ## Support the project
 
 VaultCtrl is free and open source. If it's useful to you, you can support development on [GitHub Sponsors](https://github.com/sponsors/VoidedKN0X). Please report bugs and ideas with the [issue forms](https://github.com/VoidedKN0X/VaultCtrl/issues/new/choose).
-
-Found a security problem? Please don't open a public issue; see [SECURITY.md](SECURITY.md).
 
 ## The Ctrl series
 
