@@ -409,7 +409,7 @@ private fun TwoFactorScreen(s: Step.TwoFactor, onBack: () -> Unit, go: (Step) ->
     // Bitwarden sends the e-mail as soon as e-mail is chosen, unless it's the only method (the server did).
     LaunchedEffect(current) {
         code = ""
-        if (current == 1 && usable.size > 1) runCatching { withContext(Dispatchers.IO) { s.p.sendEmailCode() } }.onFailure { error = errorText(context, it) }
+        if (current == 1 && usable.size > 1) runCatching { withContext(Dispatchers.IO) { s.p.sendEmailCode() } }.onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it; error = errorText(context, it) }
     }
 
     FormPage(stringResource(R.string.two_step_login), onBack) {

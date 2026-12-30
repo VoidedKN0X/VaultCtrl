@@ -19,7 +19,7 @@
     <string name="cancel">Abbrechen</string>
     <string name="group_privacy">Datenschutz und Sicherheit</string>
     <string name="hide_screenshots">In Screenshots ausblenden</string>
-    <string name="hide_screenshots_subtitle">Screenshots und Bildschirmaufnahmen zeigen einen leeren Bildschirm</string>
+    <string name="hide_screenshots_subtitle">Screenshots und Bildschirm\u00ADaufnahmen zeigen einen leeren Bildschirm</string>
     <string name="hide_recents">In „Zuletzt verwendet“ ausblenden</string>
     <string name="hide_recents_subtitle">Die Übersicht der zuletzt verwendeten Apps zeigt eine leere Karte statt der App</string>
     <string name="back">Zurück</string>
@@ -100,9 +100,9 @@
     <string name="nothing_here">Nichts hier</string>
     <string name="n_result">%1$d Treffer</string>
     <string name="n_results">%1$d Treffer</string>
-    <string name="verification_codes">Bestätigungscodes</string>
+    <string name="verification_codes">Bestätigungs\u00ADcodes</string>
     <string name="verification_code">Bestätigungscode (TOTP)</string>
-    <string name="no_codes">Keine Bestätigungscodes</string>
+    <string name="no_codes">Keine Bestätigungs\u00ADcodes</string>
     <string name="no_codes_body">Füge Zugangsdaten einen Authenticator-Schlüssel hinzu, um ihre Codes hier zu sehen.</string>
     <string name="tap_code_to_copy">Tippe auf einen Code, um ihn zu kopieren.</string>
     <string name="trash_note">Einträge im Papierkorb werden nach 30 Tagen endgültig gelöscht.</string>
@@ -171,7 +171,7 @@
     <string name="brand">Marke</string>
     <string name="number">Nummer</string>
     <string name="expiry_date">Ablaufdatum</string>
-    <string name="expiry_month">Ablaufmonat</string>
+    <string name="expiry_month">Ablauf\u00ADmonat</string>
     <string name="expiry_year">Ablaufjahr</string>
     <string name="security_code">Sicherheitscode</string>
     <string name="private_key">Privater Schlüssel</string>
@@ -249,7 +249,7 @@
     <string name="id_country">Land</string>
     <string name="id_company">Firma</string>
     <string name="id_phone">Telefon</string>
-    <string name="id_ssn">Sozialversicherungsnummer</string>
+    <string name="id_ssn">Sozialversicherungs\u00ADnummer</string>
     <string name="id_passport_number">Reisepassnummer</string>
     <string name="id_licence_number">Führerscheinnummer</string>
     <string name="email">E-Mail</string>
@@ -490,11 +490,11 @@
     <string name="n_hours">%1$d Stunden</string>
     <string name="show_icons">Website-Symbole anzeigen</string>
     <string name="show_icons_sub">Lädt das Symbol jeder Website vom Symboldienst deines Servers (er erfährt so, welche Websites in deinem Tresor sind)</string>
-    <string name="codes_in_vault">Bestätigungscodes im Tresor</string>
+    <string name="codes_in_vault">Bestätigungs\u00ADcodes im Tresor</string>
     <string name="codes_in_vault_sub">Eine Liste mit dem aktuellen Code jeder Zugangsdaten</string>
     <string name="copy_code_after_password">Den Code nach dem Passwort kopieren</string>
     <string name="copy_code_after_password_sub">Ein paar Sekunden nachdem du ein Passwort kopierst, wird sein Bestätigungscode kopiert</string>
-    <string name="default_match">Standard-URI-Übereinstimmung</string>
+    <string name="default_match">Standard-URI-Überein\u00ADstimmung</string>
     <string name="sync_on_unlock">Beim Entsperren synchronisieren</string>
     <string name="set_a_pin">PIN festlegen</string>
     <string name="set_pin_body">4 bis 16 Ziffern. Die PIN entsperrt VaultCtrl nur auf diesem Telefon; nach 5 falschen PINs wird das Master-Passwort gebraucht.</string>

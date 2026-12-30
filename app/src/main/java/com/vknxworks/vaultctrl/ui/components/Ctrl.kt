@@ -577,3 +577,7 @@ fun CtrlBottomBar(
 /** Keeps content from being hidden behind the floating bar. */
 @Composable
 fun Modifier.bottomClearance(extra: Dp = 24.dp): Modifier = padding(bottom = extra + LocalBottomClearance.current)
+
+/** Two more lines with large text, where a title of one line would end in dots. */
+@Composable
+internal fun textLines(normal: Int): Int = if (LocalDensity.current.fontScale >= 1.3f) normal + 2 else normal

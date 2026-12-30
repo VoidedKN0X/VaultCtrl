@@ -60,6 +60,7 @@ import com.vknxworks.vaultctrl.ui.common.toast
 import com.vknxworks.vaultctrl.ui.components.CtrlBottomSheet
 import com.vknxworks.vaultctrl.ui.components.GroupRow
 import com.vknxworks.vaultctrl.ui.components.topDivider
+import com.vknxworks.vaultctrl.ui.components.textLines
 import com.vknxworks.vaultctrl.ui.lock.RepromptDialog
 import com.vknxworks.vaultctrl.ui.theme.CtrlColors
 import com.vknxworks.vaultctrl.ui.theme.PulseColors
@@ -154,14 +155,14 @@ fun ItemRow(item: Item, onOpen: () -> Unit) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(displayName(context, item), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(displayName(context, item), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = CtrlColors.Text, maxLines = textLines(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (item.favorite) {
                     Spacer(Modifier.width(6.dp))
                     Icon(Icons.Outlined.Star, stringResource(R.string.favourite), Modifier.size(14.dp), tint = CtrlColors.AccentText)
                 }
             }
             val sub = item.subtitle()
-            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, maxLines = textLines(1), overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.more), tint = CtrlColors.Muted) }
     }

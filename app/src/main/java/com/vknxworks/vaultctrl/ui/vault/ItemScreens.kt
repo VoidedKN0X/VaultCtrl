@@ -91,6 +91,7 @@ import com.vknxworks.vaultctrl.ui.components.MessageView
 import com.vknxworks.vaultctrl.ui.components.ScreenTopBar
 import com.vknxworks.vaultctrl.ui.components.WarningCard
 import com.vknxworks.vaultctrl.ui.components.topDivider
+import com.vknxworks.vaultctrl.ui.components.textLines
 import com.vknxworks.vaultctrl.ui.lock.RepromptDialog
 import com.vknxworks.vaultctrl.ui.nav.EditRoute
 import com.vknxworks.vaultctrl.ui.nav.ItemRoute
@@ -160,8 +161,8 @@ private fun CodeRow(item: Item) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(displayName(context, item), style = MaterialTheme.typography.bodyLarge, color = CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (item.login.username.isNotEmpty()) Text(item.login.username, style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(displayName(context, item), style = MaterialTheme.typography.bodyLarge, color = CtrlColors.Text, maxLines = textLines(1), overflow = TextOverflow.Ellipsis)
+            if (item.login.username.isNotEmpty()) Text(item.login.username, style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, maxLines = textLines(1), overflow = TextOverflow.Ellipsis)
         }
         Text(if (item.reprompt) "••• •••" else Totp.spaced(now.code), style = CtrlType.Data.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize), color = CtrlColors.AccentText)
         Spacer(Modifier.width(10.dp))
