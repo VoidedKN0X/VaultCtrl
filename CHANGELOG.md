@@ -8,7 +8,6 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 
 ### Fixed
 - With large text, the names of vault items, their usernames and what stands under the title of a page get more lines instead of ending in dots.
-- Long German words break at the right place with large text, for example in "Bestätigungscodes" and "Sozialversicherungsnummer". Before, they were cut anywhere.
 - The question about settings that can't be read looks like the other questions, and with large text or on its side it scrolls as a whole.
 - Leaving the login page while a code is being sent by email isn't taken for an error any more. (Found by reading the code.)
 
