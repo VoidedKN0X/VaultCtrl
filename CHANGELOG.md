@@ -4,7 +4,7 @@ What changed in each VaultCtrl release. Every release on the [Releases page](htt
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
-## v0.1.10 (2026-12-30)
+## v0.1.10 (2026-12-31)
 
 ### Fixed
 - With large text, the names of vault items, their usernames and what stands under the title of a page get more lines instead of ending in dots.
