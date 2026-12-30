@@ -209,17 +209,22 @@ fun PlainField(value: String, onChange: (String) -> Unit, label: String, placeho
 /** Three or so choices side by side (the region on the login screen, the generator's kind). */
 @Composable
 fun Segmented(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().clip(CtrlShapes.Field).background(CtrlColors.Surface).border(1.dp, CtrlColors.ControlOutline, CtrlShapes.Field).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    // Large text: longer names stand under each other instead of being cut.
+    val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f && options.any { it.second.length > 8 }
+    val frame = modifier.fillMaxWidth().clip(CtrlShapes.Field).background(CtrlColors.Surface).border(1.dp, CtrlColors.ControlOutline, CtrlShapes.Field).padding(4.dp)
+    val choices: @Composable (Modifier) -> Unit = { each ->
         options.forEach { (k, label) ->
             val sel = k == selected
             Box(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(if (sel) CtrlColors.Accent else Color.Transparent).clickable { onPick(k) }.padding(horizontal = 6.dp),
+                each.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(if (sel) CtrlColors.Accent else Color.Transparent).clickable { onPick(k) }.padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) CtrlColors.OnAccent else CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.labelLarge.fontSize * 0.6f, maxFontSize = MaterialTheme.typography.labelLarge.fontSize, stepSize = androidx.compose.ui.unit.TextUnit(1f, androidx.compose.ui.unit.TextUnitType.Sp)), textAlign = TextAlign.Center)
             }
         }
     }
+    if (stacked) Column(frame, verticalArrangement = Arrangement.spacedBy(4.dp)) { choices(Modifier.fillMaxWidth()) }
+    else Row(frame, horizontalArrangement = Arrangement.spacedBy(4.dp)) { choices(Modifier.weight(1f)) }
 }
 
 @Composable
