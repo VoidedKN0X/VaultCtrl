@@ -219,8 +219,6 @@ fun GroupRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val divider = rowNeedsDivider()
-    // Large text needs more lines for the same words.
-    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
     Row(
         Modifier
             .fillMaxWidth()
@@ -234,13 +232,13 @@ fun GroupRow(
             IconTile(icon, if (iconTint == CtrlColors.Muted) CtrlColors.Text else iconTint)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = titleColor, maxLines = if (big) 6 else 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = titleColor, maxLines = 6, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = CtrlColors.Muted,
-                    maxLines = if (big) 10 else 3,
+                    maxLines = 10,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
