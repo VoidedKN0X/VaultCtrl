@@ -6,10 +6,12 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 
 ## v0.1.10 (2026-12-31)
 
+Checked before this release was published, with a made-up vault on a computer and without a crash of VaultCtrl. **On a Samsung Galaxy S9,** with copies shrunk like the released one that could reach nothing else: updated from 0.1.9 with a PIN: a wrong PIN was refused, and the right one opened the vault, also after VaultCtrl had been ended. The PIN was turned off, and after a restart the master password opened the vault. The questions for the master password and for a new PIN were opened with the keyboard open, upright and on their side, with normal and with the largest text: the buttons stood above the keyboard, and a PIN was set that way. Both questions stayed protected from screenshots and other apps' windows the whole time. The list of items was looked at with the largest text. **On an Android emulator:** every page was opened in German on its side, with normal and with the largest text, and measured: no button was off the screen or covered. On its side, the panels for a new item, a new Send, an item's menu, copying, the generator's history and the vault timeout were scrolled to their last line. **Not tried:** a real Bitwarden or Vaultwarden server, a real finger, and login with a code sent by email.
+
 ### Fixed
 - With large text, the names of vault items, their usernames and what stands under the title of a page get more lines instead of ending in dots.
-- **A question with a field stays above the keyboard.** With the keyboard open, "Save" under a new PIN was behind it, at every text size.
-- **With the phone on its side, a panel at the bottom scrolls to its last line.** Before, the last kinds of a new item, for example, stood below the screen and couldn't be reached.
+- **A question with a field stays above the keyboard.** With the keyboard open, the buttons of such a question were behind it: with large text, with the phone on its side, and on some phones also with normal text.
+- **With the phone on its side, a panel at the bottom scrolls to its last line.** Before, "SSH key", the last kind of a new item, stood below the screen and couldn't be reached.
 - The question about settings that can't be read looks like the other questions, and with large text or on its side it scrolls as a whole.
 - Leaving the login page while a code is being sent by email isn't taken for an error any more. (Found by reading the code.)
 
