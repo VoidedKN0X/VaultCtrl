@@ -1,4 +1,5 @@
 package com.vknxworks.vaultctrl.ui.components
+import android.view.WindowManager
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -435,6 +436,7 @@ fun CtrlAlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
             GuardWindow(guard)
+            KeyboardRoom()
             // Under each other when they don't fit beside each other. Material's own row lets a button of two lines touch the next.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
                 dismissButton?.invoke()
@@ -452,6 +454,14 @@ fun CtrlAlertDialog(
         textContentColor = CtrlColors.Muted,
         tonalElevation = 0.dp,
     )
+}
+
+/** With the keyboard open, a question keeps to the room above it: Android only moved it up as far as the field, and the buttons stayed behind the keyboard. */
+@Composable
+private fun KeyboardRoom() {
+    val view = LocalView.current
+    @Suppress("DEPRECATION")
+    SideEffect { (view.parent as? DialogWindowProvider)?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) }
 }
 
 @Composable

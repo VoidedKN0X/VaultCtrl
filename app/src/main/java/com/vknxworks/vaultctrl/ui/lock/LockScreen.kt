@@ -621,7 +621,7 @@ fun RepromptDialog(body: Int = R.string.reprompt_body, check: (suspend (String) 
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.confirm_its_you)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(body))
                 Spacer(Modifier.height(12.dp))
                 CtrlTextField(

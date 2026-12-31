@@ -245,7 +245,7 @@ private fun PinDialog(askDefault: Boolean, onDismiss: () -> Unit, onSet: (String
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.set_a_pin)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 GuardWindow(sensitive = true)
                 Text(stringResource(R.string.set_pin_body))
                 Spacer(Modifier.height(10.dp))
