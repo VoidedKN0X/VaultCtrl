@@ -9,6 +9,7 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 ### Fixed
 - With large text, the names of vault items, their usernames and what stands under the title of a page get more lines instead of ending in dots.
 - **A question with a field stays above the keyboard.** With the keyboard open, "Save" under a new PIN was behind it, at every text size.
+- **With the phone on its side, a panel at the bottom scrolls to its last line.** Before, the last kinds of a new item, for example, stood below the screen and couldn't be reached.
 - The question about settings that can't be read looks like the other questions, and with large text or on its side it scrolls as a whole.
 - Leaving the login page while a code is being sent by email isn't taken for an error any more. (Found by reading the code.)
 

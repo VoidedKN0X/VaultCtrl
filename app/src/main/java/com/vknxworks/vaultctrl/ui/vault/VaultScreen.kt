@@ -1,5 +1,7 @@
 package com.vknxworks.vaultctrl.ui.vault
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -177,7 +179,7 @@ fun VaultScreen() {
 fun NewItemSheet(onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     val context = LocalContext.current
     CtrlBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(stringResource(R.string.new_item), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             listOf(ItemType.LOGIN, ItemType.CARD, ItemType.IDENTITY, ItemType.NOTE, ItemType.SSH_KEY).forEach { k ->
                 GroupRow(typeName(context, k), icon = typeIcon(k), onClick = { onPick(k) })

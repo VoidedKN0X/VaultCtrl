@@ -114,7 +114,7 @@ fun SendScreen() {
     }
     if (newSheet) {
         CtrlBottomSheet(onDismissRequest = { newSheet = false }) {
-            Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
                 GroupRow(stringResource(R.string.new_text_send), icon = Icons.Outlined.Description, onClick = { newSheet = false; nav.navigate(SendEditRoute(kind = 0)) })
                 GroupRow(stringResource(R.string.new_file_send), icon = Icons.Outlined.AttachFile, onClick = { newSheet = false; nav.navigate(SendEditRoute(kind = 1)) })
             }
@@ -266,7 +266,7 @@ fun SendEditScreen(route: SendEditRoute) {
     }
     if (menu && original != null) {
         CtrlBottomSheet(onDismissRequest = { menu = false }) {
-            Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
                 if (original.hasPassword) GroupRow(stringResource(R.string.remove_password), icon = Icons.Outlined.LockOpen, onClick = {
                     menu = false
                     busy = true

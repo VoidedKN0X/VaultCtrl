@@ -277,7 +277,7 @@ fun ItemScreen(id: String, copy: Boolean = false) {
 
     if (menu) {
         CtrlBottomSheet(onDismissRequest = { menu = false }) {
-            Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
                 if (item.deleted == null) {
                     if (!item.broken) GroupRow(stringResource(R.string.clone), icon = Icons.Outlined.FileCopy, onClick = { menu = false; guarded { nav.navigate(EditRoute(kind = item.kind, cloneOf = item.id)) } })
                     if (item.orgId != null && canEdit) GroupRow(stringResource(R.string.collections), icon = Icons.Outlined.Inventory2, onClick = { menu = false; collections = true })
@@ -312,7 +312,7 @@ private fun CollectionsSheet(item: Item, onDismiss: () -> Unit, onSave: (List<St
     val cols = vault?.collections?.filter { it.orgId == item.orgId && !it.readOnly } ?: emptyList()
     var picked by remember { mutableStateOf(item.collectionIds.toSet()) }
     CtrlBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(stringResource(R.string.collections), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             cols.forEach { col -> GroupSwitch(col.name, checked = col.id in picked) { on -> picked = if (on) picked + col.id else picked - col.id } }
             TextButton(onClick = { onSave(picked.toList()) }, enabled = picked.isNotEmpty(), modifier = Modifier.align(Alignment.End).padding(end = 16.dp)) { Text(stringResource(R.string.save)) }

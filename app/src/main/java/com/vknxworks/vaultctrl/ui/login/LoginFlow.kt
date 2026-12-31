@@ -324,7 +324,7 @@ private fun ApiKeySheet(region: String, base: String, onDismiss: () -> Unit) {
         else -> "bitwarden.com"
     }
     CtrlBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.log_in_api_key), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.api_key_intro, where), style = MaterialTheme.typography.bodyMedium, color = CtrlColors.Muted)
             PlainField(id, { id = it }, "client_id", "user.…")
@@ -468,7 +468,7 @@ private fun TwoFactorScreen(s: Step.TwoFactor, onBack: () -> Unit, go: (Step) ->
     }
     if (choose) {
         CtrlBottomSheet(onDismissRequest = { choose = false }) {
-            Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
                 usable.forEach { p ->
                     Text(
                         providerName(context, p),
