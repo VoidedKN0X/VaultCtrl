@@ -8,7 +8,8 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 
 ### Fixed
 - **What you type in a Send is kept.** Only the name was taken over: the text, the private notes and the switches (hide the text, hide your e-mail address, disable) stayed as they were, both in a new Send and in one you edited.
-- Locking in the very moment something is being saved can't make that unreadable any more. The key could be overwritten while it was still in use: with 0.1.10's code, a test that saves and locks all the time made Sends that nothing can open.
+- **Locking in the very moment something is being saved can't make that unreadable any more.** The key could be overwritten while it was still in use, and an item or a Send could reach the server so that nothing can open it. It was a very short moment; found by reading the code, and repeated in a test that saves and locks all the time.
+- A Send that can't be read is shown as such and can't be edited, so that nothing is saved over it. Items already were.
 - **With the phone on its side and the keyboard open, the field you type in stays in sight,** also the second one when you set a PIN. The buttons come after it, one swipe further. In 0.1.10 the buttons stood above the keyboard and took the field's place, so you typed without seeing it.
 - **While you type on a page, the field stays above the keyboard.** Before, a field low on the page of an item or a send, or in the panel for an API key, was behind it, so you typed without seeing it.
 

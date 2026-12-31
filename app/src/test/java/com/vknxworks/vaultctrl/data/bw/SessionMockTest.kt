@@ -291,11 +291,22 @@ class SessionMockTest {
     }
 
     @Test
+    fun whatCantBeReadIsntSavedOver() {
+        val s = login("alex@example.test")
+        val item = s.vault().items.first()
+        val send = s.vault().sends.first()
+        val n = mock.log.size
+        for (act in listOf<() -> Unit>({ s.saveItem(item.copy(broken = true), emptyList()) }, { s.saveSend(send.copy(broken = true), null, "") }))
+            try { act(); fail() } catch (e: ApiException) { assertTrue("${e.message}", e.message!!.contains("can't be read")) }
+        assertEquals(n, mock.log.size)
+    }
+
+    @Test
     fun lockUnlockAndPin() {
         val store = MemStore()
         val s = login("alex@example.test", store)
         val user = s.userKey()!!
-        val keysBefore = s.keys()!!
+        val keysBefore = Session::class.java.getDeclaredField("keys").apply { isAccessible = true }.get(s) as Keys
         s.lock()
         assertFalse(s.unlocked)
         assertTrue("locking overwrites the keys", keysBefore.user.enc.all { it == 0.toByte() })

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,6 +69,7 @@ import com.vknxworks.vaultctrl.ui.components.PickerField
 import com.vknxworks.vaultctrl.ui.components.ScreenTopBar
 import com.vknxworks.vaultctrl.ui.components.SwitchInput
 import com.vknxworks.vaultctrl.ui.components.TabTitle
+import com.vknxworks.vaultctrl.ui.components.WarningCard
 import com.vknxworks.vaultctrl.ui.components.bottomClearance
 import com.vknxworks.vaultctrl.ui.login.PasswordField
 import com.vknxworks.vaultctrl.ui.nav.LocalNavigator
@@ -220,7 +222,7 @@ fun SendEditScreen(route: SendEditRoute) {
             if (busy) CircularProgressIndicator(Modifier.padding(10.dp), strokeWidth = 2.dp, color = CtrlColors.AccentText)
             else {
                 if (!isNew) CtrlSquareButton(Icons.Outlined.MoreVert, stringResource(R.string.more), onClick = { menu = true })
-                CtrlSquareButton(Icons.Outlined.Check, stringResource(R.string.save), onClick = ::save)
+                if (original?.broken != true) CtrlSquareButton(Icons.Outlined.Check, stringResource(R.string.save), onClick = ::save)
             }
         }
         Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp)) {
@@ -232,7 +234,8 @@ fun SendEditScreen(route: SendEditRoute) {
                     state(context, original)?.let { GroupRow(it) }
                 }
             }
-            Column(Modifier.padding(horizontal = Gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (original?.broken == true) WarningCard(stringResource(R.string.item_broken), Icons.Outlined.WarningAmber, Modifier.padding(horizontal = Gutter, vertical = 6.dp))
+            else Column(Modifier.padding(horizontal = Gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 error?.let { Text(it, color = CtrlColors.Error) }
                 FieldHeading(stringResource(R.string.send))
                 CtrlTextField(value = s.name, onValueChange = { s = s.copy(name = it) }, label = { Text(stringResource(R.string.name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -267,7 +270,7 @@ fun SendEditScreen(route: SendEditRoute) {
     if (menu && original != null) {
         CtrlBottomSheet(onDismissRequest = { menu = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
-                if (original.hasPassword) GroupRow(stringResource(R.string.remove_password), icon = Icons.Outlined.LockOpen, onClick = {
+                if (original.hasPassword && !original.broken) GroupRow(stringResource(R.string.remove_password), icon = Icons.Outlined.LockOpen, onClick = {
                     menu = false
                     busy = true
                     scope.launch {

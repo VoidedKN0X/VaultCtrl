@@ -159,7 +159,6 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
     }
 
     fun account(): Account = synchronized(lock) { account }
-    fun keys(): Keys? = keys
     val unlocked get() = keys != null
 
     /** Forgets and overwrites the keys (the decrypted vault is the UI's to drop). */
@@ -397,10 +396,16 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         return rawCopy().arr(list).firstOrNull { it.str("name") in draft }?.str("id")
     }
 
+    /** What couldn't be read is empty here: saving would put that over what the server still has. */
+    private fun refuseUnread(broken: Boolean) {
+        if (broken) throw ApiException("a part of it can't be read, so it isn't saved")
+    }
+
     // ------------------------------------------------------------------------------- items
 
     /** Creates or updates [item]; a new one with the [draft] of the editor it was typed in. New organisation items need at least one collection. */
     fun saveItem(item: Item, collections: List<String>, draft: Draft? = null): Item {
+        refuseUnread(item.broken)
         if (item.id.isEmpty()) {
             val mine = made("ciphers", draft)?.let(::rawItem)?.let(::decryptOne)
             // Another type or owner can't be given to an item that exists, and one in the trash stays there: that makes a new one.
@@ -574,6 +579,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
      * a value sets it, null removes it.
      */
     fun saveSend(s: Send, file: Pair<String, ByteArray>?, password: String?, draft: Draft? = null): Send {
+        refuseUnread(s.broken)
         if (s.id.isEmpty() && s.kind == 0) {
             val mine = made("sends", draft)?.let { id -> vault().sends.firstOrNull { it.id == id } }
             if (mine != null && !mine.broken && mine.kind == s.kind) {
