@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Locking overwrites the keys, at any moment of a save: what reaches the server is encrypted with the account's key or isn't sent. */
@@ -29,12 +30,24 @@ class LockWhileSavingTest {
     fun nothingIsEncryptedWithAnOverwrittenKey() {
         val user = s.userKey()!!
         val stop = AtomicBoolean()
-        val locking = Thread { while (!stop.get()) { s.lock(); Thread.sleep(0, 50_000); s.unlockWithKey(user.copy()); Thread.sleep(0, 300_000) } }.apply { start() }
-        val until = System.nanoTime() + 8_000_000_000
+        // Open for a different time each round: the short ones lock in the middle of a save, the long ones let a slow computer finish some.
+        val open = longArrayOf(300, 300, 1_000, 300, 3_000, 300, 10_000, 300, 40_000)
+        val locking = Thread {
+            var round = 0
+            while (!stop.get()) {
+                s.lock()
+                TimeUnit.MICROSECONDS.sleep(50)
+                s.unlockWithKey(user.copy())
+                TimeUnit.MICROSECONDS.sleep(open[round++ % open.size])
+            }
+        }.apply { start() }
+        // At least 15 s, then until enough is saved, but never longer than a minute.
+        val began = System.nanoTime()
+        fun seconds() = (System.nanoTime() - began) / 1_000_000_000
         var sent = 0
         try {
             var n = 0
-            while (System.nanoTime() < until) {
+            while (seconds() < 15 || (sent < 40 && seconds() < 60)) {
                 n++
                 runCatching { s.saveItem(Item.new(ItemType.NOTE).copy(name = "Note $n", notes = "words"), emptyList()) }.onSuccess { sent++ }
                 runCatching { s.saveFolder(null, "Folder $n") }
@@ -45,7 +58,8 @@ class LockWhileSavingTest {
             stop.set(true)
             locking.join()
         }
-        assertTrue("$sent saved", sent > 20)
+        println("$sent saved in ${seconds()} s")
+        assertTrue("$sent saved", sent >= 40)
         s.unlockWithKey(user.copy())
         val p = Pending.start("self", mock.base, "e", "Other phone", "alex@example.test", SessionMockTest.PW)
         val other = Session.fromLogin(p, (p.login() as Login.Ok).ok, SessionMockTest.MemStore()).also { it.sync() }.vault()
