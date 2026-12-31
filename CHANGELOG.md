@@ -4,6 +4,14 @@ What changed in each VaultCtrl release. Every release on the [Releases page](htt
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.1.12 (2026-12-31)
+
+### Fixed
+- **When the encryption key of your account was changed on another device, VaultCtrl notices it.** It locks at the next sync, says why and asks for your master password; your PIN and fingerprint, which held the old key, are turned off and can be set up again. Before, it went on with the old key, and what it saved could be opened by nobody. Something that is just being saved at that moment isn't sent under the old key either. (Found by reading the code.)
+- "Remove password" on the page of a Send keeps what you typed there and didn't save yet. It put the Send's saved values back.
+- A new word separator in the generator takes the place of the one before. The field ignored what was typed after the first sign.
+- The page of an item that can't be read has no "More" any more: there was nothing in it.
+
 ## v0.1.11 (2026-12-31)
 
 Checked before this release was published, with a made-up vault on a computer and without a crash of VaultCtrl. **On a Samsung Galaxy S9,** with a copy shrunk like the released one that could reach nothing else: updated from 0.1.10 with a PIN: a wrong PIN was refused, and the right one opened the vault, also after VaultCtrl had been ended. The questions for the master password and for a new PIN were used on their side with the keyboard open, in English with normal text and in German with the largest: what was typed stayed in sight, also in the second field, and so did "The PINs don't match"; for the password, one swipe brought the buttons; a PIN set that way opened the vault after a restart. Both questions stayed closed to other apps' windows. **On an Android emulator:** a login, a card, an identity, a note, an SSH key, a text Send and a file Send were made with their fields filled in and their switches and choices changed, a login was changed in every field, and a Send only in its notes and one switch. What arrived at the made-up server was opened with the password: every value was right, the file was the same, and the old password was in the history. After a restart everything was still there. In 0.1.10 the same text Send arrived without its text, its notes and its switches. A Send and an item that can't be read showed the warning and no way to save. The lowest field of an item, of a Send and of the panel for an API key was typed in with the keyboard open, upright and on its side: the text stayed in sight. Settings and the options of the generator were changed one by one and were still changed after a restart; a backup of the settings held them and was put back. **Not tried:** a real Bitwarden or Vaultwarden server, and a real finger.

@@ -270,12 +270,14 @@ fun SendEditScreen(route: SendEditRoute) {
     if (menu && original != null) {
         CtrlBottomSheet(onDismissRequest = { menu = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
-                if (original.hasPassword && !original.broken) GroupRow(stringResource(R.string.remove_password), icon = Icons.Outlined.LockOpen, onClick = {
+                if (s.hasPassword && !original.broken) GroupRow(stringResource(R.string.remove_password), icon = Icons.Outlined.LockOpen, onClick = {
                     menu = false
                     busy = true
                     scope.launch {
                         try {
-                            s = c.vault.change { it.saveSend(original, null, null) }
+                            // Only the password: what is typed here and not saved yet stays.
+                            val saved = c.vault.change { it.saveSend(original, null, null) }
+                            s = s.copy(hasPassword = saved.hasPassword)
                             toast(context, R.string.password_removed)
                         } catch (e: Exception) {
                             toast(context, changeError(context, R.string.couldnt_save, e))

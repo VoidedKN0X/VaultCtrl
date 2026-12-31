@@ -561,6 +561,8 @@
     <string name="err_copy_not_saved">selon le serveur, ce coffre est vide, et une copie n\'a pas pu être enregistrée</string>
     <string name="log_out_refused">VaultCtrl oublie ce compte et sa copie hors ligne sur ce téléphone. Votre serveur n\'a pas accepté cette connexion. S\'il a été réinstallé, les éléments de ce téléphone sont peut-être la dernière copie.</string>
     <string name="copy_only_locks">Tant que cette copie est là, l\'expiration du délai ne déconnecte pas. Elle verrouille, puis demande votre mot de passe principal.</string>
+    <string name="key_changed">La clé de chiffrement de ce compte a été changée sur un autre appareil. Déverrouillez avec votre mot de passe principal. Ensuite, vous pourrez de nouveau configurer un code PIN ou votre empreinte.</string>
+    <string name="wrong_after_key_change">Mot de passe principal incorrect. S\'il a été changé en même temps que la clé de chiffrement, utilisez le nouveau, ou déconnectez-vous puis reconnectez-vous.</string>
     <string name="only_password">Déverrouillez avec votre mot de passe principal.</string>
     <string name="err_empty_copy_shut">selon le serveur, ce coffre est vide, et la copie sur ce téléphone ne peut pas être lue pour l\'instant</string>
     <string name="settings_unreadable">Vos réglages ne peuvent pas être lus</string>

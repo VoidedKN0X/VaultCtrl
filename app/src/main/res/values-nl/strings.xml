@@ -562,6 +562,8 @@
     <string name="err_copy_not_saved">volgens de server is deze kluis leeg, en een kopie bewaren is niet gelukt</string>
     <string name="log_out_refused">VaultCtrl vergeet dit account en de offline kopie op deze telefoon. Je server accepteerde deze login niet. Als hij opnieuw is ingesteld, zijn de items op deze telefoon misschien de laatste kopie.</string>
     <string name="copy_only_locks">Zolang deze kopie er is, logt de kluis-time-out niet uit. Hij vergrendelt en vraagt dan je hoofdwachtwoord.</string>
+    <string name="key_changed">De sleutel waarmee dit account versleuteld is, is op een ander apparaat gewijzigd. Ontgrendel met je hoofdwachtwoord. Daarna kun je weer een pincode of je vingerafdruk instellen.</string>
+    <string name="wrong_after_key_change">Fout hoofdwachtwoord. Is het samen met de sleutel gewijzigd, gebruik dan het nieuwe, of log uit en weer in.</string>
     <string name="only_password">Ontgrendel met je hoofdwachtwoord.</string>
     <string name="err_empty_copy_shut">volgens de server is deze kluis leeg, en de kopie op deze telefoon kan nu niet worden gelezen</string>
     <string name="settings_unreadable">Je instellingen kunnen niet gelezen worden</string>

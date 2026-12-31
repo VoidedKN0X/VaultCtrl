@@ -242,6 +242,12 @@ class VaultStore(filesDir: File, dataKeys: DataKeyStore, private val clock: () -
         return true
     }
 
+    /** The account got another key: the PIN, the fingerprint and "Never" hold the old one, which opens nothing now. False: not saved. */
+    fun dropOldKey(): Boolean = synchronized(lock) {
+        memoryPin = null
+        updateUnlock { it.copy(pinSet = false, pinLength = 0, pinProtected = "", pinEncrypted = "", pinFailures = 0, bioWrapped = "", autoWrapped = "") } != null
+    }
+
     /** The memory-only PIN key, made again after a master password unlock. */
     fun setPinMemory(wrapped: String) {
         memoryPin = wrapped

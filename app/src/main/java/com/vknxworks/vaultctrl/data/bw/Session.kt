@@ -161,6 +161,11 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
     fun account(): Account = synchronized(lock) { account }
     val unlocked get() = keys != null
 
+    private val keyChanged = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Whether a sync locked this session for a new account key ([KeyChangedException]). Says so once. */
+    fun takeKeyChanged(): Boolean = keyChanged.getAndSet(false)
+
     /** Forgets and overwrites the keys (the decrypted vault is the UI's to drop). */
     fun lock() = synchronized(keyLock) {
         val k = keys
@@ -170,6 +175,17 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
     }
 
     private val keyLock = Any()
+
+    /** How often the account's key changed: what was encrypted before that isn't sent any more ([sameKey]). Changes under [keyLock]. */
+    private var changes = 0
+
+    /** Asked before taking the keys to save with: so at worst a save with the newer key is refused, never one with the older sent. */
+    internal fun keyCount(): Int = synchronized(keyLock) { changes }
+
+    /** Right before sending what was encrypted with the keys taken after [since]: a sync may have found another account key meanwhile. */
+    internal fun sameKey(since: Int) {
+        if (keyCount() != since) throw KeyChangedException()
+    }
 
     /**
      * [block] gets the keys as a copy of its own, overwritten after it: [lock] may come at any moment, and something
@@ -220,11 +236,24 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
      * private key (or, without one, something in the offline copy), so a stale key after a key rotation is refused.
      */
     fun unlockWithKey(user: SymKey) {
+        if (anotherKey(account().privateKey, user)) {
+            user.wipe()
+            throw KeyChangedException()
+        }
         if (!opens(user, account(), rawCopy())) {
             user.wipe()
             throw WrongSecretException("this key no longer opens the vault: use the master password")
         }
         setUserKey(user)
+    }
+
+    /**
+     * The account's own [privateKey] was encrypted with another key than [user]: only when it is whole and its seal
+     * doesn't fit. An answer that can't be read says nothing, and must not lock anybody out.
+     */
+    private fun anotherKey(privateKey: String?, user: SymKey): Boolean {
+        val whole = privateKey?.let { runCatching { EncString.parse(it) }.getOrNull() } ?: return false
+        return (runCatching { whole.decryptBytes(user).fill(0) }.exceptionOrNull() as? CryptoException)?.kind == CryptoException.Kind.MAC
     }
 
     private fun opens(user: SymKey, a: Account, r: JsonObject): Boolean {
@@ -265,6 +294,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         val mine = account().userId
         // A login starts without an id, so a server that was set up anew works again after logging in.
         if (id.isEmpty() || (mine.isNotEmpty() && !id.equals(mine, ignoreCase = true))) throw OtherVaultException()
+        val was = account().privateKey
         synchronized(lock) {
             keepCopy(o)
             var a = account
@@ -285,7 +315,24 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         // Only once the whole vault is on the disk again.
         if (store.saveCache(o)) (store.loadCopy() as? SavedCopy.Here)?.let { if (allBack(it.copy.vault, o)) store.dropCopy() }
         mustSync = false
-        userKey()?.let { setUserKey(it, refresh = true) }
+        val now = account().privateKey
+        val user = userKey() ?: run {
+            // (Locked, so nobody can tell which key it is: a save still under way doesn't go out.)
+            if (now != was) synchronized(keyLock) { changes++ }
+            return
+        }
+        // What would be saved with the key of before, nobody could open any more.
+        if (now != was && anotherKey(now, user)) {
+            // (Not a newer key: the master password may have opened the vault meanwhile.)
+            synchronized(keyLock) {
+                changes++
+                if (keys?.user?.let { constantTimeEquals(it.enc, user.enc) } == true) lock()
+            }
+            user.wipe()
+            keyChanged.set(true)
+            throw KeyChangedException()
+        }
+        setUserKey(user, refresh = true)
     }
 
     /**
@@ -416,6 +463,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
                 return saved
             }
         }
+        val since = keyCount()
         var body = withKeys { encryptItem(item, it) }
         // Newer servers check whose keys encrypted it (Vaultwarden requires the field).
         val uid = account().userId
@@ -424,6 +472,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         name?.let { draft?.add(it) }
         val look = { arrived("ciphers", name)?.let(::rawItem)?.let(::decryptOne) }
         val act = {
+            sameKey(since)
             val res = if (item.id.isEmpty()) {
                 if (!item.orgId.isNullOrEmpty()) {
                     if (collections.isEmpty()) throw ApiException("pick at least one collection")
@@ -473,11 +522,13 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
 
     fun saveFolder(id: String?, name: String, draft: Draft? = null) {
         if (id == null) made("folders", draft)?.let { return saveFolder(it, name) }
+        val since = keyCount()
         val encName = withKeys { enc(name.trim(), it.user) }
         if (id == null) draft?.add(encName)
         val body = buildJsonObject { put("name", encName) }
         val look = { arrived("folders", encName)?.let { } }
         val act = {
+            sameKey(since)
             val o = (if (id != null) api.call("PUT", "/folders/${seg(id)}", body) else api.call("POST", "/folders", body)).expected()
             updateRaw("folders", o.str("id")!!, o)
         }
@@ -531,11 +582,13 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
             send()
         } catch (e: ApiException) {
             runCatching { api.call("DELETE", entry) }.onFailure { throw e }
+            if (e is KeyChangedException) throw e
             throw ApiException("the file didn't arrive, so nothing was kept")
         }
     }
 
     private fun sendAttachment(itemId: String, fileName: String, data: ByteArray) {
+        val since = keyCount()
         val raw = rawItem(itemId) ?: throw ApiException("item not found")
         val ik = withKeys { itemKey(raw, it) }
         val ak = SymKey.generate()
@@ -545,13 +598,17 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
             akb.fill(0)
             val encName = enc(fileName, ik)
             val body = encryptBuffer(data, ak)
+            sameKey(since)
             val res = api.call("POST", "/ciphers/${seg(itemId)}/attachment/v2", buildJsonObject {
                 put("key", encKey); put("fileName", encName); put("fileSize", body.size); put("adminRequest", false)
             })
             val attId = res.expected("attachmentId").str("attachmentId")!!
             val url = res.str("url") ?: ""
             val entry = "/ciphers/${seg(itemId)}/attachment/${seg(attId)}"
-            upload(entry) { if (res.long("fileUploadType") == 1L) api.uploadAzure(url, body) else api.upload(entry, encName, body) }
+            upload(entry) {
+                sameKey(since)
+                if (res.long("fileUploadType") == 1L) api.uploadAzure(url, body) else api.upload(entry, encName, body)
+            }
             res.obj("cipherResponse")?.let { updateRaw("ciphers", itemId, it) }
             // The answer may predate the upload: fetch the item again.
             runCatching { api.call("GET", "/ciphers/${seg(itemId)}") as? JsonObject }.getOrNull()?.let { if (it.str("id") == itemId && it.str("name") != null) updateRaw("ciphers", itemId, it) }
@@ -603,6 +660,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
     }
 
     private fun sendSend(s: Send, file: Pair<String, ByteArray>?, password: String?, named: (String) -> Unit): Send {
+        val since = keyCount()
         val user = userKey() ?: throw LockedException()
         val secret = if (s.secret.size == 16) s.secret.copyOf() else Rand.bytes(16)
         val key = SymKey.shareable(secret, "send", "send")
@@ -632,17 +690,23 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
                     val encName = enc(name, key)
                     val encData = encryptBuffer(data, key)
                     body = body.with("file", buildJsonObject { put("fileName", encName) }).with("fileLength", JsonPrimitive(encData.size))
+                    sameKey(since)
                     val r = api.call("POST", "/sends/file/v2", body)
                     val send = r.obj("sendResponse").expected()
                     val url = r.str("url") ?: ""
-                    upload("/sends/${seg(send.str("id")!!)}") { if (r.long("fileUploadType") == 1L) api.uploadAzure(url, encData) else api.upload(url, encName, encData) }
+                    upload("/sends/${seg(send.str("id")!!)}") {
+                        sameKey(since)
+                        if (r.long("fileUploadType") == 1L) api.uploadAzure(url, encData) else api.upload(url, encName, encData)
+                    }
                     send
                 } else {
+                    sameKey(since)
                     api.call("POST", "/sends", body)
                 }
             } else {
                 // A file Send's file can't change; the server keeps the file part as it is.
                 if (s.kind == 1) body = body.with("file", JsonNull)
+                sameKey(since)
                 val r = api.call("PUT", "/sends/${seg(s.id)}", body)
                 if (password == null && s.hasPassword) api.call("PUT", "/sends/${seg(s.id)}/remove-password") else r
             }
@@ -773,6 +837,9 @@ private class UntilLogout(private val store: Store) : Store {
 }
 
 class OtherVaultException : ApiException("the server's answer is another account's vault")
+
+/** The account got another encryption key elsewhere: the vault was synced, and only the master password opens it now. */
+class KeyChangedException : ApiException("the encryption key of this account was changed on another device")
 
 class LockedException : IllegalStateException("locked")
 

@@ -239,7 +239,8 @@ fun ItemScreen(id: String, copy: Boolean = false) {
                 })
                 CtrlSquareButton(Icons.Outlined.Edit, stringResource(R.string.edit), onClick = { guarded { nav.navigate(EditRoute(id = item.id, kind = item.kind)) } })
             }
-            if (!copy) CtrlSquareButton(Icons.Outlined.MoreVert, stringResource(R.string.more), onClick = { menu = true })
+            // One that can't be read has nothing in its menu, except in the trash.
+            if (!copy && (!item.broken || item.deleted != null)) CtrlSquareButton(Icons.Outlined.MoreVert, stringResource(R.string.more), onClick = { menu = true })
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
             if (item.broken) WarningCard(stringResource(R.string.item_broken), Icons.Outlined.WarningAmber, Modifier.padding(horizontal = Gutter, vertical = 6.dp))

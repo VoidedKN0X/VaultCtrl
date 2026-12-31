@@ -45,6 +45,7 @@ import com.vknxworks.vaultctrl.R
 import com.vknxworks.vaultctrl.container
 import com.vknxworks.vaultctrl.data.bw.Generator
 import com.vknxworks.vaultctrl.data.bw.GeneratorOptions
+import com.vknxworks.vaultctrl.data.bw.oneSign
 import com.vknxworks.vaultctrl.ui.common.toast
 import com.vknxworks.vaultctrl.ui.components.CtrlBottomSheet
 import com.vknxworks.vaultctrl.ui.components.CtrlButton
@@ -156,7 +157,7 @@ fun GeneratorBody(options: GeneratorOptions, only: String?, onUse: ((String) -> 
         when (o.kind) {
             "passphrase" -> Group(stringResource(R.string.options)) {
                 NumberSlider(stringResource(R.string.number_of_words), o.words, Generator.MIN_WORDS, Generator.MAX_WORDS) { n -> change(o.copy(words = n)) }
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { PlainField(o.separator, { s -> change(o.copy(separator = s.take(1))) }, stringResource(R.string.word_separator)) }
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { PlainField(o.separator, { s -> change(o.copy(separator = oneSign(s, o.separator))) }, stringResource(R.string.word_separator)) }
                 GroupSwitch(stringResource(R.string.capitalise), checked = o.capitalize) { v -> change(o.copy(capitalize = v)) }
                 GroupSwitch(stringResource(R.string.include_number), checked = o.includeNumber) { v -> change(o.copy(includeNumber = v)) }
             }

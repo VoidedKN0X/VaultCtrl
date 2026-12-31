@@ -381,4 +381,22 @@ class VaultStoreTest {
         assertEquals(UnlockState("wrapped-by-pin", true, "x", 6, 2, bioWrapped = "finger", autoWrapped = "never", secretUsedAt = 7, secretUsedBoot = 3), s.unlockStateOrNull())
         assertTrue(s.pinAvailable() && !s.passwordOnly() && !s.tooManyTries())
     }
+
+    /** The account got another key elsewhere: PIN, fingerprint and "Never" go, also after a restart; the count of wrong passwords stays. */
+    @Test
+    fun anotherAccountKeyDropsWhatHoldsTheOldOne() {
+        val s = start()
+        assertTrue(s.setPinProtected("wrapped-by-pin", persistent = true, length = 6, pinEncrypted = "x"))
+        s.updateUnlock { it.copy(bioWrapped = "bio", autoWrapped = "auto", passwordFailures = 2) }
+        assertTrue(s.dropOldKey())
+        for (x in listOf(s, start())) {
+            assertNull(x.pinProtected())
+            assertFalse(x.pinAvailable())
+            assertEquals(UnlockState(passwordFailures = 2), x.unlockState())
+        }
+        // Only in memory: gone too.
+        assertTrue(s.setPinProtected("wrapped-by-pin", persistent = false, length = 6, pinEncrypted = "x"))
+        assertTrue(s.dropOldKey())
+        assertNull(s.pinProtected())
+    }
 }

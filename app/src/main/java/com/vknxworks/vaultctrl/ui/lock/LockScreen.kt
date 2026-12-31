@@ -203,11 +203,13 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
     val copyDamaged = stringResource(R.string.copy_damaged)
     val tooManyTries = stringResource(R.string.too_many_tries)
     val onlyPassword = stringResource(R.string.only_password)
+    val keyChanged = stringResource(R.string.key_changed)
     var message by remember(lockCount) {
         mutableStateOf<Pair<String, Boolean>?>(
             when {
                 vm.unlockDamaged() -> unlockDamaged to true
                 vm.store.tooManyTries() -> tooManyTries to true
+                vm.keyChanged -> keyChanged to false
                 vm.store.passwordOnly() -> onlyPassword to false
                 vm.copyDamaged -> copyDamaged to false
                 !vm.store.pinAvailable() && u.pinSet && u.pinFailures >= 5 -> texts.getString(R.string.too_many_pins) to false
@@ -235,7 +237,7 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
             ) { unlocked ->
                 busy = true
                 scope.launch {
-                    if (!vm.unlockBiometric(unlocked)) message = texts.getString(R.string.fingerprint_failed) to true
+                    if (!vm.unlockBiometric(unlocked)) message = texts.getString(if (vm.keyChanged) R.string.key_changed else R.string.fingerprint_failed) to true
                     busy = false
                 }
             }
@@ -262,7 +264,13 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
             password = ""
             busy = false
             if (err != null) {
-                message = texts.getString(if (err == VaultManager.UnlockError.UNSUPPORTED) R.string.err_v2 else R.string.wrong_master_password) to true
+                message = texts.getString(
+                    when {
+                        err == VaultManager.UnlockError.UNSUPPORTED -> R.string.err_v2
+                        vm.keyChanged -> R.string.wrong_after_key_change
+                        else -> R.string.wrong_master_password
+                    },
+                ) to true
                 wrongShake()
             }
         }
@@ -291,6 +299,7 @@ fun LockScreen(onBack: (() -> Unit)? = null) {
                         when (r.why) {
                             VaultManager.UnlockError.PIN_LIMIT -> R.string.too_many_pins
                             VaultManager.UnlockError.PASSWORD_LIMIT -> if (vm.store.tooManyTries()) R.string.too_many_tries else R.string.only_password
+                            VaultManager.UnlockError.KEY_CHANGED -> R.string.key_changed
                             VaultManager.UnlockError.PIN_NOT_COUNTED -> R.string.pin_not_counted
                             else -> R.string.use_your_master_password
                         },

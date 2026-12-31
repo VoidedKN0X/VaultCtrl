@@ -322,7 +322,7 @@ class SessionMockTest {
         assertTrue(s.unlocked)
         // A key that doesn't open the account's private key is refused.
         s.lock()
-        try { s.unlockWithKey(SymKey.generate()); fail() } catch (e: WrongSecretException) {}
+        try { s.unlockWithKey(SymKey.generate()); fail() } catch (e: KeyChangedException) {}
         assertFalse(s.unlocked)
         // Resuming from what was stored: locked until a secret is given, the offline copy works.
         val r = Session.resume(store.account!!, store.tokens!!, store.cache!!, MemStore(), "Test")
@@ -762,5 +762,154 @@ class SessionMockTest {
         s.applySync(store.cache!!.with("profile", profile.set("id", profile.str("id")!!.uppercase())))
         s.applySync(store.cache!!.with("profile", profile.set("id", profile.str("id")!!.lowercase())))
         assertFalse(s.mayBeLast())
+    }
+
+    /**
+     * The account got another key on another device: the old one is dropped, for nobody could open what it would save now.
+     * Only a whole private key that this key doesn't fit says so.
+     */
+    @Test
+    fun anotherAccountKeyLocksAndABadAnswerDoesNot() {
+        val new = SymKey.fromBytes(ByteArray(64) { 2 })
+        val whole = EncString.encrypt("private".toByteArray(), new).toString()
+        val profile = { store: MemStore -> store.cache!!["profile"] as JsonObject }
+        // The same key, wrapped anew; none; and what can't be read.
+        for (bad in listOf<String?>("again", null, "", "garbage", "2.a|b|c", whole.dropLast(9), "4.AAAA", "7.AAAA")) {
+            val store = MemStore()
+            val s = login("alex@example.test", store)
+            val pk = if (bad == "again") EncString.encrypt("private".toByteArray(), s.userKey()!!).toString() else bad
+            val p = JsonObject(profile(store).filterKeys { !it.equals("privateKey", ignoreCase = true) })
+            s.applySync(store.cache!!.with("profile", if (pk == null) p else p.set("privateKey", pk)))
+            assertTrue("$bad", s.unlocked)
+            assertFalse("$bad", s.takeKeyChanged())
+            assertTrue("$bad", s.vault().items.isNotEmpty())
+        }
+
+        val store = MemStore()
+        val s = login("alex@example.test", store)
+        val old = s.userKey()!!
+        val changed = store.cache!!.with("profile", profile(store).set("privateKey", whole))
+        assertTrue(runCatching { s.applySync(changed) }.exceptionOrNull() is KeyChangedException)
+        assertFalse(s.unlocked)
+        assertTrue(s.takeKeyChanged())
+        assertFalse("said once", s.takeKeyChanged())
+        assertTrue(runCatching { s.saveFolder(null, "nothing goes out") }.exceptionOrNull() is LockedException)
+        // What the server sent is kept, and the PIN's or the fingerprint's old key opens nothing, also after a restart.
+        assertEquals(changed, store.cache)
+        val again = Session.resume(store.account!!, Tokens(), store.cache!!, store, "Test phone")
+        for (x in listOf(s, again)) {
+            assertTrue(runCatching { x.unlockWithKey(old.copy()) }.exceptionOrNull() is KeyChangedException)
+            assertFalse(x.unlocked)
+        }
+        // The new one does, and the same answer again changes nothing.
+        s.unlockWithKey(new.copy())
+        s.applySync(changed)
+        assertTrue(s.unlocked)
+        assertFalse(s.takeKeyChanged())
+    }
+
+    /** Changed again, or a backup of the server put back: the same rule every time. */
+    @Test
+    fun aKeyChangedTwiceLocksTwice() {
+        val store = MemStore()
+        val s = login("alex@example.test", store)
+        val old = s.userKey()!!
+        val new = SymKey.fromBytes(ByteArray(64) { 3 })
+        val profile = store.cache!!["profile"] as JsonObject
+        val pk = { k: SymKey -> store.cache!!.with("profile", profile.set("privateKey", EncString.encrypt("private".toByteArray(), k).toString())) }
+        assertTrue(runCatching { s.applySync(pk(new)) }.isFailure)
+        s.unlockWithKey(new.copy())
+        assertTrue(s.unlocked)
+        assertTrue(runCatching { s.applySync(pk(old)) }.exceptionOrNull() is KeyChangedException)
+        assertFalse(s.unlocked)
+    }
+
+    /** An account of its own: these tests leave things on the server. */
+    private fun own(name: String = "own-${System.nanoTime()}") = mock.add(MockBitwarden.Account("$name@example.test", PW, Kdf.Pbkdf2(5000))).also(mock::seedDemo)
+
+    /** A save that had the old key in hand when a sync found the new one: long texts, so that the key changes while they are encrypted. */
+    @Test
+    fun nothingEncryptedWithTheOldKeyIsSentAfterTheNewOneWasFound() {
+        val store = MemStore()
+        val s = login(own().email, store)
+        val old = s.userKey()!!
+        val same = store.cache!!
+        val changed = same.with("profile", (same["profile"] as JsonObject).set("privateKey", EncString.encrypt("private".toByteArray(), SymKey.fromBytes(ByteArray(64) { 4 })).toString()))
+        val long = "words ".repeat(1_000_000)
+        val item = s.vault().items.first { it.kind == ItemType.LOGIN && it.orgId == null }
+        val send = s.vault().sends.first { it.kind == 0 }
+        val new = Send(name = "S", text = long, deletion = "2030-01-01T00:00:00.000Z")
+        val saves = listOf<Pair<String, () -> Unit>>(
+            "new item" to { s.saveItem(Item.new(ItemType.NOTE).copy(name = "N", notes = long), emptyList(), Draft()) },
+            "item" to { s.saveItem(item.copy(notes = long), emptyList()) },
+            "new folder" to { s.saveFolder(null, long, Draft()) },
+            "folder" to { s.saveFolder(s.vault().folders.first().id, long) },
+            "attachment" to { s.uploadAttachment(item.id, "a.txt", ByteArray(20_000_000)) },
+            "new Send" to { s.saveSend(new, null, null, Draft()) },
+            "Send" to { s.saveSend(send.copy(text = long), null, "") },
+            "file Send" to { s.saveSend(new.copy(kind = 1, text = ""), "a.txt" to ByteArray(20_000_000), null) },
+        )
+        for ((what, save) in saves) {
+            var refused = false
+            for (n in 1..40) {
+                s.applySync(same)
+                s.unlockWithKey(old.copy())
+                val sent = java.util.concurrent.atomic.AtomicInteger()
+                mock.before = { sent.incrementAndGet() }
+                var end: Throwable? = null
+                val saving = Thread { end = runCatching(save).exceptionOrNull() }.apply { start() }
+                Thread.sleep(n % 20L)
+                val before = sent.get()
+                assertTrue(runCatching { s.applySync(changed) }.exceptionOrNull() is KeyChangedException)
+                saving.join()
+                mock.before = null
+                // (Too early: it found no key any more. Too late: it was on its way already.)
+                if (before > 0) continue
+                assertTrue("$what: $end", end is KeyChangedException || end is LockedException)
+                assertEquals(what, 0, sent.get())
+                refused = end is KeyChangedException
+                if (refused) break
+            }
+            assertTrue("$what never had the old key in hand", refused)
+        }
+    }
+
+    /** An ordinary sync, a lock and unlocking again don't stop a save. */
+    @Test
+    fun anOrdinarySyncOrLockStopsNoSave() {
+        val store = MemStore()
+        val s = login(own().email, store)
+        val old = s.userKey()!!
+        val since = s.keyCount()
+        s.applySync(store.cache!!)
+        s.lock()
+        s.applySync(store.cache!!)
+        s.unlockWithKey(old.copy())
+        s.sameKey(since)
+    }
+
+    /** The key changes between the entry and its file: the file isn't sent, and the entry goes again. */
+    @Test
+    fun aFileWhoseEntryHasTheOldKeyIsTakenBack() {
+        val a = own("file")
+        for (what in listOf("attachment", "file Send")) {
+            val store = MemStore()
+            val s = login(a.email, store)
+            val item = s.vault().items.first { it.kind == ItemType.LOGIN && it.orgId == null }
+            val same = store.cache!!
+            val changed = same.with("profile", (same["profile"] as JsonObject).set("privateKey", EncString.encrypt("private".toByteArray(), SymKey.fromBytes(ByteArray(64) { 4 })).toString()))
+            val files = a.files.size
+            val sends = a.sends.size
+            mock.before = { if (it.endsWith("/v2")) runCatching { s.applySync(changed) } }
+            val end = runCatching {
+                if (what == "attachment") s.uploadAttachment(item.id, "a.txt", ByteArray(500))
+                else s.saveSend(Send(name = "S", kind = 1, deletion = "2030-01-01T00:00:00.000Z"), "a.txt" to ByteArray(500), null)
+            }.exceptionOrNull()
+            mock.before = null
+            assertTrue("$what: $end", end is KeyChangedException)
+            assertEquals(what, files, a.files.size)
+            assertEquals(what, sends, a.sends.size)
+            assertEquals(what, item.attachments.size, a.ciphers[item.id].arr("attachments").size)
+        }
     }
 }

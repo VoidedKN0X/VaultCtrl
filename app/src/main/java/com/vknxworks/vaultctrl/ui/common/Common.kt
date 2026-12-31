@@ -58,6 +58,7 @@ fun toast(context: Context, id: Int) = Toast.makeText(context.applicationContext
 
 /** The protocol's English messages in the phone's language (the same messages VaultCtrl for Linux translates). */
 private val ERRORS = mapOf(
+    "the encryption key of this account was changed on another device" to R.string.key_changed,
     "couldn't reach the server" to R.string.err_unreachable,
     "Username or password is incorrect. Try again" to R.string.err_wrong_login,
     "not a valid server address" to R.string.err_bad_address,

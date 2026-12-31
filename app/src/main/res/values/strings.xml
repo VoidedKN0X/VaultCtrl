@@ -590,6 +590,8 @@
     <string name="err_copy_not_saved">the server says this vault is empty, and a copy couldn\'t be saved</string>
     <string name="log_out_refused">VaultCtrl forgets this account and its offline copy on this phone. Your server didn\'t accept this login. If it was set up again, the items on this phone may be the last copy.</string>
     <string name="copy_only_locks">As long as this copy is here, the vault timeout doesn\'t log out. It locks, and then asks for your master password.</string>
+    <string name="key_changed">The encryption key of this account was changed on another device. Unlock with your master password. After that you can set up a PIN or your fingerprint again.</string>
+    <string name="wrong_after_key_change">Wrong master password. If it was changed together with the encryption key, use the new one, or log out and log in again.</string>
     <string name="only_password">Unlock with your master password.</string>
     <string name="err_empty_copy_shut">the server says this vault is empty, and the copy on this phone can\'t be read now</string>
     <string name="settings_unreadable">Your settings can\'t be read</string>

@@ -15,6 +15,7 @@ import com.vknxworks.vaultctrl.data.bw.SavedCopy
 import com.vknxworks.vaultctrl.data.bw.Session
 import com.vknxworks.vaultctrl.data.bw.SymKey
 import com.vknxworks.vaultctrl.data.bw.Vault
+import com.vknxworks.vaultctrl.data.bw.KeyChangedException
 import com.vknxworks.vaultctrl.data.bw.WrongSecretException
 import com.vknxworks.vaultctrl.data.bw.dec
 import com.vknxworks.vaultctrl.data.bw.enc
@@ -208,10 +209,33 @@ class VaultManager(
             s.unlockWithKey(SymKey.fromBytes(b))
             true
         } catch (e: Exception) {
+            if (e is KeyChangedException) dropOldKey(s)
             false
         } finally {
             b.fill(0)
         }
+    }
+
+    /** The account got another key on another device: the lock screen says so until the master password was used. */
+    @Volatile var keyChanged = false
+        private set
+
+    /** What holds the account's old key goes; after this only the master password opens the vault. */
+    private fun dropOldKey(s: Session) {
+        keyChanged = true
+        if (s.ifLoggedIn { store.dropOldKey() } != true) return
+        UnlockKeys.delete(UnlockKeys.BIOMETRIC)
+        UnlockKeys.deleteNeverLock()
+        fingerprintInvalid = false
+    }
+
+    /** A sync found another account key, and [s] locked itself: the pages lock too. */
+    private fun lockForNewKey(s: Session): Boolean {
+        if (!s.takeKeyChanged()) return false
+        // Before the lock screen looks at it.
+        dropOldKey(s)
+        scope.launch(Dispatchers.Main) { if (session === s) lock() }
+        return true
     }
 
     /** After any unlock: keep the helper copies of the key up to date, then show the vault. */
@@ -233,6 +257,7 @@ class VaultManager(
 
     /** Inside [Session.ifLoggedIn]. */
     private fun helperCopies(user: SymKey, withSecret: Boolean) {
+        keyChanged = false
         if (withSecret) store.markSecretUsed(bootCount())
         val u = store.unlockState()
         if (settings.vaultTimeout == -2L) {
@@ -317,7 +342,7 @@ class VaultManager(
         }
     }
 
-    enum class UnlockError { WRONG, NO_ACCOUNT, UNSUPPORTED, PIN_LIMIT, PASSWORD_LIMIT, PIN_UNAVAILABLE, PIN_NOT_COUNTED, BUSY }
+    enum class UnlockError { WRONG, NO_ACCOUNT, UNSUPPORTED, PIN_LIMIT, PASSWORD_LIMIT, PIN_UNAVAILABLE, PIN_NOT_COUNTED, KEY_CHANGED, BUSY }
 
     sealed class Confirmed {
         data object Yes : Confirmed()
@@ -415,6 +440,10 @@ class VaultManager(
                     s.unlockWithKey(pinUnlock(pin, s.account(), wrapped))
                     unlocked(withSecret = true)
                     PinResult.Ok
+                } catch (e: KeyChangedException) {
+                    // The right PIN, for a key that isn't the account's any more.
+                    dropOldKey(s)
+                    PinResult.Refused(UnlockError.KEY_CHANGED)
                 } catch (e: Exception) {
                     PinResult.Wrong((VaultStore.MAX_PIN_FAILURES - counted.pinFailures).coerceAtLeast(0))
                 }
@@ -451,6 +480,7 @@ class VaultManager(
             unlocked(withSecret = false)
             true
         } catch (e: Exception) {
+            if (e is KeyChangedException) dropOldKey(s)
             false
         } finally {
             b.fill(0)
@@ -647,6 +677,7 @@ class VaultManager(
             } catch (e: OfflineException) {
                 if (session === s) _messages.tryEmit(MSG_OFFLINE)
             } catch (e: ApiException) {
+                if (lockForNewKey(s)) return@launch
                 // Logged out meanwhile: its answer is nobody's any more.
                 if (session !== s) return@launch
                 if (e.status == 401) sessionEnded() else _messages.tryEmit(e.message ?: MSG_OFFLINE)
@@ -670,7 +701,7 @@ class VaultManager(
             withContext(Dispatchers.IO) { block(s) }
         } finally {
             // Also after a change with an unknown end: it was synced, so the page shows what the server has.
-            withContext(NonCancellable) { refreshVault() }
+            withContext(NonCancellable) { if (!lockForNewKey(s)) refreshVault() }
         }
     }
 

@@ -91,7 +91,7 @@ object Generator {
             val i = Rand.int(ws.size)
             ws = ws.toMutableList().also { it[i] = it[i] + Rand.int(10) }
         }
-        return ws.joinToString(o.separator.take(1))
+        return ws.joinToString(oneSign(o.separator))
     }
 
     private fun randomChars(n: Int): String {
@@ -122,4 +122,10 @@ object Generator {
         "username" -> username(o)
         else -> password(o)
     }
+}
+
+/** The word separator is one sign; one typed beside [had] takes its place. */
+fun oneSign(text: String, had: String = ""): String {
+    val new = if (had.isNotEmpty() && text != had) text.replaceFirst(had, "") else text
+    return if (new.isEmpty()) "" else new.substring(0, new.offsetByCodePoints(0, 1))
 }

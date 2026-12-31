@@ -123,6 +123,9 @@ class MockBitwarden(port: Int = 0) {
     /** With "odd": nothing done, and this as the answer. */
     @Volatile var odd = ""
 
+    /** Called with each request's method and path before it is answered. */
+    @Volatile var before: ((String) -> Unit)? = null
+
     fun add(a: Account): Account = a.also { accounts[it.email.lowercase()] = it }
 
     fun start(): MockBitwarden = also {
@@ -194,6 +197,7 @@ class MockBitwarden(port: Int = 0) {
         val path = ex.requestURI.path
         val body = ex.requestBody.use { it.readBytes() }
         log += "$method $path"
+        before?.invoke("$method $path")
         hold?.takeIf { path == "/api/sync" }?.let { waiting.countDown(); it.await(20, java.util.concurrent.TimeUnit.SECONDS) }
         headers += ex.requestHeaders.entries.associate { it.key.lowercase() to (it.value.firstOrNull() ?: "") }
         when {

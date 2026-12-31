@@ -387,4 +387,16 @@ class LogicTest {
         assertTrue(UriMatch.TRUSTED_BROWSERS.containsAll(UriMatch.BROWSER_CERTS.keys))
         assertTrue(UriMatch.BROWSER_CERTS.values.flatten().all { it.matches(Regex("[0-9a-f]{64}")) })
     }
+
+    @Test
+    fun theWordSeparatorIsOneSignAndANewOneTakesItsPlace() {
+        assertEquals("_", oneSign("-_", "-"))
+        assertEquals("_", oneSign("_-", "-"))
+        assertEquals("-", oneSign("--", "-"))
+        assertEquals("-", oneSign("-", "-"))
+        assertEquals("", oneSign("", "-"))
+        assertEquals("a", oneSign("abc", ""))
+        assertEquals("\uD83D\uDE00", oneSign("-\uD83D\uDE00", "-"))
+        assertEquals("x", oneSign("\uD83D\uDE00x", "\uD83D\uDE00"))
+    }
 }
