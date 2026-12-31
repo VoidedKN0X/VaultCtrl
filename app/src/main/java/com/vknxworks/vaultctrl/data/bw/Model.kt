@@ -45,6 +45,8 @@ object ItemType {
 class Keys(val user: SymKey, val orgs: Map<String, SymKey>) {
     fun forOrg(org: String?): SymKey? = if (org.isNullOrEmpty()) user else orgs[org]
 
+    fun copy() = Keys(user.copy(), orgs.mapValues { it.value.copy() })
+
     /** Locking: overwrites every key. */
     fun wipe() {
         user.wipe()

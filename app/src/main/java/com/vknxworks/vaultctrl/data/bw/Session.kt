@@ -163,22 +163,41 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
     val unlocked get() = keys != null
 
     /** Forgets and overwrites the keys (the decrypted vault is the UI's to drop). */
-    fun lock() {
+    fun lock() = synchronized(keyLock) {
         val k = keys
         keys = null
         k?.wipe()
+        Unit
+    }
+
+    private val keyLock = Any()
+
+    /**
+     * [block] gets the keys as a copy of its own, overwritten after it: [lock] may come at any moment, and something
+     * encrypted with a key that was just overwritten could never be opened again.
+     */
+    private inline fun <T> withKeys(block: (Keys) -> T): T {
+        val mine = synchronized(keyLock) { keys?.copy() } ?: throw LockedException()
+        try {
+            return block(mine)
+        } finally {
+            mine.wipe()
+        }
     }
 
     /** A copy of the user key, for wrapping it with a PIN or the fingerprint key. The caller wipes it. */
-    fun userKey(): SymKey? = keys?.user?.copy()
+    fun userKey(): SymKey? = synchronized(keyLock) { keys?.user?.copy() }
 
     private fun rawCopy(): JsonObject = synchronized(lock) { raw }
 
-    private fun setUserKey(user: SymKey) {
-        val orgs = decryptOrgKeys(rawCopy(), user, account().privateKey)
-        val old = keys
-        keys = Keys(user, orgs)
-        old?.wipe()
+    /** [refresh]: only while the vault is still open; it may have been locked meanwhile, and stays so. */
+    private fun setUserKey(user: SymKey, refresh: Boolean = false) {
+        val new = Keys(user, decryptOrgKeys(rawCopy(), user, account().privateKey))
+        synchronized(keyLock) {
+            val old = keys
+            if (refresh && old == null) new.wipe() else keys = new
+            old?.wipe()
+        }
     }
 
     /** The user key from the master password (slow; any thread). Throws for a wrong password. */
@@ -267,7 +286,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
         // Only once the whole vault is on the disk again.
         if (store.saveCache(o)) (store.loadCopy() as? SavedCopy.Here)?.let { if (allBack(it.copy.vault, o)) store.dropCopy() }
         mustSync = false
-        keys?.user?.copy()?.let { setUserKey(it) }
+        userKey()?.let { setUserKey(it, refresh = true) }
     }
 
     /**
@@ -307,7 +326,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
     }
 
     /** Everything decrypted (CPU work: call it off the main thread for big vaults). */
-    fun vault(): Vault = vaultOf(rawCopy(), account(), keys ?: throw LockedException())
+    fun vault(): Vault = withKeys { vaultOf(rawCopy(), account(), it) }
 
     private fun vaultOf(r: JsonObject, a: Account, keys: Keys): Vault {
         val items = r.arr("ciphers").mapNotNull { it as? JsonObject }.map { decryptItem(it, keys) }.sortedBy { it.name.lowercase() }
@@ -337,7 +356,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
 
     private fun rawItem(id: String): JsonObject? = rawCopy().arr("ciphers").firstOrNull { it.str("id") == id } as? JsonObject
 
-    private fun decryptOne(raw: JsonObject): Item = decryptItem(raw, keys ?: throw LockedException())
+    private fun decryptOne(raw: JsonObject): Item = withKeys { decryptItem(raw, it) }
 
     // ------------------------------------------------------------------------------- changes
 
@@ -392,8 +411,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
                 return saved
             }
         }
-        val keys = keys ?: throw LockedException()
-        var body = encryptItem(item, keys)
+        var body = withKeys { encryptItem(item, it) }
         // Newer servers check whose keys encrypted it (Vaultwarden requires the field).
         val uid = account().userId
         if (uid.isNotEmpty()) body = body.with("encryptedFor", JsonPrimitive(uid))
@@ -450,8 +468,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
 
     fun saveFolder(id: String?, name: String, draft: Draft? = null) {
         if (id == null) made("folders", draft)?.let { return saveFolder(it, name) }
-        val keys = keys ?: throw LockedException()
-        val encName = enc(name.trim(), keys.user)
+        val encName = withKeys { enc(name.trim(), it.user) }
         if (id == null) draft?.add(encName)
         val body = buildJsonObject { put("name", encName) }
         val look = { arrived("folders", encName)?.let { } }
@@ -476,8 +493,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
     // ------------------------------------------------------------------------------- attachments
 
     private fun attachmentKey(itemRaw: JsonObject, encKey: String): SymKey {
-        val keys = keys ?: throw LockedException()
-        val ik = itemKey(itemRaw, keys)
+        val ik = withKeys { itemKey(itemRaw, it) }
         if (encKey.isEmpty()) return ik
         try {
             val b = decBytes(encKey, ik)
@@ -516,8 +532,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
 
     private fun sendAttachment(itemId: String, fileName: String, data: ByteArray) {
         val raw = rawItem(itemId) ?: throw ApiException("item not found")
-        val keys = keys ?: throw LockedException()
-        val ik = itemKey(raw, keys)
+        val ik = withKeys { itemKey(raw, it) }
         val ak = SymKey.generate()
         try {
             val akb = ak.toBytes()
@@ -582,7 +597,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
     }
 
     private fun sendSend(s: Send, file: Pair<String, ByteArray>?, password: String?, named: (String) -> Unit): Send {
-        val keys = keys ?: throw LockedException()
+        val user = userKey() ?: throw LockedException()
         val secret = if (s.secret.size == 16) s.secret.copyOf() else Rand.bytes(16)
         val key = SymKey.shareable(secret, "send", "send")
         try {
@@ -593,7 +608,7 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
             var body = buildJsonObject {
                 put("type", s.kind)
                 put("authType", auth)
-                put("key", EncString.encrypt(secret, keys.user).toString())
+                put("key", EncString.encrypt(secret, user).toString())
                 put("name", enc(s.name, key))
                 put("notes", opt(s.notes))
                 put("maxAccessCount", s.maxAccess?.let { JsonPrimitive(it) } ?: JsonNull)
@@ -627,8 +642,9 @@ class Session private constructor(val api: Api, account: Account, keys: Keys?, r
             }
             val o = res.expected()
             updateRaw("sends", o.str("id")!!, o)
-            return decryptSend(o, keys.user)
+            return decryptSend(o, user)
         } finally {
+            user.wipe()
             key.wipe()
             secret.fill(0)
         }
