@@ -13,6 +13,9 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import androidx.compose.runtime.DisposableEffect
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.ViewCompat
 import com.vknxworks.vaultctrl.ui.theme.LocalCtrlColors
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -456,12 +459,28 @@ fun CtrlAlertDialog(
     )
 }
 
-/** With the keyboard open, a question keeps to the room above it: Android only moved it up as far as the field, and the buttons stayed behind the keyboard. */
+/**
+ * With the keyboard open, a question keeps to the room above it: Android only moved it up as far as the field, and the
+ * buttons stayed behind the keyboard. Android works out the place of a small window again only when it's asked to.
+ */
 @Composable
 private fun KeyboardRoom() {
     val view = LocalView.current
+    val window = (view.parent as? DialogWindowProvider)?.window ?: return
     @Suppress("DEPRECATION")
-    SideEffect { (view.parent as? DialogWindowProvider)?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) }
+    SideEffect { window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) }
+    DisposableEffect(window) {
+        var open = false
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
+            val now = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (now != open) {
+                open = now
+                v.post { if (v.isAttachedToWindow) window.attributes = window.attributes }
+            }
+            ViewCompat.onApplyWindowInsets(v, insets)
+        }
+        onDispose { ViewCompat.setOnApplyWindowInsetsListener(window.decorView, null) }
+    }
 }
 
 @Composable
