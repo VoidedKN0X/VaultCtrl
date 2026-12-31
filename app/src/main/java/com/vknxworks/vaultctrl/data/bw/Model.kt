@@ -187,10 +187,7 @@ data class Send(
     val expiration: String? = null,
     val deletion: String = "",
     val broken: Boolean = false,
-) {
-    override fun equals(other: Any?): Boolean = other is Send && other.id == id && other.revision == revision && other.name == name
-    override fun hashCode(): Int = id.hashCode()
-}
+)
 
 /** Everything decrypted after a sync. */
 data class Vault(
