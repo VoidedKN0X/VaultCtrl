@@ -324,7 +324,7 @@ private fun ApiKeySheet(region: String, base: String, onDismiss: () -> Unit) {
         else -> "bitwarden.com"
     }
     CtrlBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.log_in_api_key), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.api_key_intro, where), style = MaterialTheme.typography.bodyMedium, color = CtrlColors.Muted)
             PlainField(id, { id = it }, "client_id", "user.…")

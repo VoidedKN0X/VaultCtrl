@@ -223,7 +223,7 @@ fun SendEditScreen(route: SendEditRoute) {
                 CtrlSquareButton(Icons.Outlined.Check, stringResource(R.string.save), onClick = ::save)
             }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(bottom = 32.dp)) {
+        Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp)) {
             if (original != null && !original.broken) {
                 Group(stringResource(R.string.send)) {
                     ValueRow(stringResource(R.string.link), c.vault.session?.sendLink(original) ?: "", copied = stringResource(R.string.link_copied))

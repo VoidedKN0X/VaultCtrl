@@ -159,7 +159,7 @@ fun EditScreen(route: EditRoute) {
             else CtrlSquareButton(Icons.Outlined.Check, stringResource(R.string.save), onClick = ::save)
         }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(horizontal = Gutter).padding(bottom = 32.dp),
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Gutter).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             error?.let { e -> Text(e, color = CtrlColors.Error) }

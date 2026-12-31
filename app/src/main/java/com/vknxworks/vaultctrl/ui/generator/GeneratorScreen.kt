@@ -77,7 +77,7 @@ fun GeneratorScreen() {
                 CtrlSquareButton(Icons.Outlined.History, stringResource(R.string.generator_history), onClick = { history = true })
             })
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberTabScrollState(GeneratorRoute)).imePadding()) {
+        Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberTabScrollState(GeneratorRoute))) {
             GeneratorBody(settings.generator, null) { o -> saveOptions(c, o) }
             Box(Modifier.bottomClearance())
         }
