@@ -8,7 +8,7 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 
 ### Fixed
 - **With the phone on its side and the keyboard open, the field you type in stays in sight,** also the second one when you set a PIN. The buttons come after it, one swipe further. In 0.1.10 the buttons stood above the keyboard and took the field's place, so you typed without seeing it.
-- **While you type on a page, the field stays above the keyboard.** Before, a field low on the page of an item or a send was behind it, so you typed without seeing it.
+- **While you type on a page, the field stays above the keyboard.** Before, a field low on the page of an item or a send, or in the panel for an API key, was behind it, so you typed without seeing it.
 
 ## v0.1.10 (2026-12-31)
 

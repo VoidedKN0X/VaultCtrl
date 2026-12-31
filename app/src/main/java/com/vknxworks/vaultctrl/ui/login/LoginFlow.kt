@@ -34,12 +34,14 @@ import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -307,6 +309,7 @@ private fun LoginForm(go: (Step) -> Unit) {
     if (apiKey) ApiKeySheet(region, server.trim()) { apiKey = false }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ApiKeySheet(region: String, base: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -323,7 +326,7 @@ private fun ApiKeySheet(region: String, base: String, onDismiss: () -> Unit) {
         "eu" -> "bitwarden.eu"
         else -> "bitwarden.com"
     }
-    CtrlBottomSheet(onDismissRequest = onDismiss) {
+    CtrlBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.log_in_api_key), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.api_key_intro, where), style = MaterialTheme.typography.bodyMedium, color = CtrlColors.Muted)
