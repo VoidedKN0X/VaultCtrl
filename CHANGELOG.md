@@ -4,6 +4,13 @@ What changed in each VaultCtrl release. Every release on the [Releases page](htt
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.1.13 (2027-01-01)
+
+Checked before this release was published, with a made-up vault server, with builds shrunk like the released one, and without a crash. **On a Samsung Galaxy S9:** updated from 0.1.12, where a wrong password was refused and the right one opened the vault. Also there: the list "Vault timeout", in six text sizes on its side and in three upright: opened, an entry tapped, scrolled to its last line and closed with Back. Not tried: a real server and a real fingerprint.
+
+### Fixed
+- **A panel that fills almost the whole screen reacts to taps.** In two of the Ctrl apps, such a panel took no tap and didn't close with Back, with the phone on its side or with large text. VaultCtrl has the same kind of panel; a narrow strip above it stays free now.
+
 ## v0.1.12 (2026-12-31)
 
 Checked before this release was published, with a made-up vault on a computer and without a crash of VaultCtrl. **On a Samsung Galaxy S9,** with a copy shrunk like the released one that could reach nothing else: updated from 0.1.11 with a PIN; a wrong PIN was refused, and the right one opened the vault, also after VaultCtrl had been ended. **On an Android emulator, for the changed encryption key:** the key was changed while the vault was open and a note was being typed: at the next sync the vault locked, said why and offered no PIN any more; the master password opened it, every item could be read, and the next note was saved under the new key. The typed note was gone and nothing of it had been sent. The same happened when the key had changed while VaultCtrl was closed, with a PIN, with a stand-in for the finger, and with "Never" as timeout; afterwards a PIN, the finger and "Never" could be set up again and worked after a restart. A key that can't be read locked nothing. The page was looked at in English, German, French and Dutch with the largest text, upright and on its side: the whole text and "Log out" can be reached. When the server no longer accepted the login, VaultCtrl said so and logging out worked. In 0.1.11 all items became unreadable after such a change, and a new note was saved under the old key. **Also there:** "Remove password" with other fields typed in but not saved, the separator, and an item that can't be read. That a save under way isn't sent under the old key was tested with a made-up server only, not by hand. **Not tried:** a real Bitwarden or Vaultwarden server, and a real finger.
